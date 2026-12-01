@@ -693,12 +693,37 @@ app.post('/api/order', async (q, s) => {
     activeTableOrder.total = activeTableOrder.items.reduce((sum, item) => sum + item.price * item.qty, 0);
     activeTableOrder.status = 'new';
     activeTableOrder.time = Date.now();
+
+    // QR orders can be added to an order originally opened by the cashier
+    // (waiter=0), or to an order whose waiter is now offline. In either case,
+    // assign the active QR order to an on-shift waiter so it appears in that
+    // waiter's panel and receives the push notification.
+    const activeWaiter = CFG.waiters.find(
+      candidate => Number(candidate.id) === Number(activeTableOrder.waiter) &&
+        O.waiterShifts?.[candidate.id]?.online === true
+    );
+    if (!activeWaiter) {
+      const availableWaiters = CFG.waiters.filter(
+        candidate => candidate && candidate.id != null &&
+          String(candidate.name || '').trim() &&
+          O.waiterShifts?.[candidate.id]?.online === true
+      );
+      if (availableWaiters.length) {
+        const nextIndex = O.nextWaiterIndex % availableWaiters.length;
+        const assignedWaiter = availableWaiters[nextIndex];
+        activeTableOrder.waiter = assignedWaiter.id;
+        activeTableOrder.waiterName = assignedWaiter.name;
+        O.nextWaiterIndex = (nextIndex + 1) % availableWaiters.length;
+      }
+    }
+
     if (!await save('orders')) {
       const index = O.list.findIndex(existing => existing.id === previousOrder.id);
       if (index >= 0) O.list[index] = previousOrder;
       return s.status(500).json({ error: 'Buyurtma bazaga saqlanmadi. Qayta urinib ko‘ring.' });
     }
     void notifyStationsForOrder(activeTableOrder, items);
+    void notifyWaiterForOrder(activeTableOrder);
     return s.json({ ok: true, id: activeTableOrder.id, waiterName: activeTableOrder.waiterName, continued: true });
   }
 
