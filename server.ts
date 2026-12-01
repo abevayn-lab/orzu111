@@ -697,7 +697,7 @@ app.post('/api/qr/call', async (q, s) => {
       }
     }
     if (expired.size) {
-      O.pushSubscriptions = O.pushSubscriptions.filter(record => !expired.has(record.subscription.endpoint));
+      O.pushSubscriptions = (O.pushSubscriptions || []).filter(record => !expired.has(record.subscription.endpoint));
       await save('orders');
     }
   }
