@@ -517,7 +517,7 @@ app.post('/api/push/waiter/subscribe', wt, async (q: WaiterRequest, s: Response)
   if (!sub || typeof sub.endpoint !== 'string' || !sub.endpoint.startsWith('https://') || !sub.keys || typeof sub.keys.p256dh !== 'string' || typeof sub.keys.auth !== 'string') return s.status(400).json({ error: 'Push obunasi noto‘g‘ri' });
   const waiterId = Number(q.w!.id);
   const previous = O.pushSubscriptions || [];
-  O.pushSubscriptions = previous.filter(record => !(record.station === 'waiter' && Number(record.waiterId) === waiterId) && record.subscription.endpoint !== sub.endpoint);
+  O.pushSubscriptions = previous.filter(record => record.subscription.endpoint !== sub.endpoint);
   O.pushSubscriptions.push({ station: 'waiter', waiterId, subscription: sub });
   if (!await save('orders')) { O.pushSubscriptions = previous; return s.status(500).json({ error: 'Ofitsiant bildirishnomasi saqlanmadi' }); }
   s.json({ ok: true, waiterId });
