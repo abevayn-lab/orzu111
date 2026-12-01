@@ -423,6 +423,22 @@
       } catch (e) { console.warn('Bildirishnoma ko‘rsatilmadi:', e); }
     }
 
+    // Push kelganda ochiq ofitsiant oynasiga darhol modal chiqarish.
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.addEventListener('message', async event => {
+        if (!W || !event.data || event.data.type !== 'ORZU_WAITER_CALL') return;
+        try {
+          const response = await fetch('/api/waiter/calls', { headers: waiterHeaders(), cache: 'no-store' });
+          if (!response.ok) return;
+          const calls = await response.json();
+          if (Array.isArray(calls) && calls.length) {
+            const target = calls.find(call => !event.data.callId || call.id === event.data.callId) || calls[0];
+            showWaiterCall(target);
+          }
+        } catch (error) { console.warn('Ofitsiant chaqiruv oynasi:', error); }
+      });
+    }
+
     function showWaiterCall(call) {
       if (!call || !call.id || activeWaiterCallId === call.id) return;
       activeWaiterCallId = call.id;
