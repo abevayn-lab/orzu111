@@ -650,23 +650,17 @@ app.post('/api/order', async (q, s) => {
     if (!m || !Number.isInteger(qty) || qty < 1 || qty > 99) {
       return s.status(400).json({ error: 'Menyu mahsuloti yoki miqdori noto‘g‘ri' });
     }
-    const existing = items.find(item => item.name === m.name && item.price === m.price);
-    if (existing) {
-      if (existing.qty + qty > 99) return s.status(400).json({ error: 'Bir mahsulot miqdori 99 tadan oshmasin' });
-      existing.qty += qty;
-      existing.station = stationForMenuItem(m);
-      existing.stationAddedAt = Date.now();
-    } else {
-      items.push({
-        name: m.name,
-        price: m.price,
-        img: m.img || '',
-        station: stationForMenuItem(m),
-        stationAddedAt: Date.now(),
-        stationBatchId,
-        qty
-      });
-    }
+    // Keep every selected menu line separate. A later QR submission must
+    // not increase an earlier somsa line from 1x to 2x or 3x.
+    items.push({
+      name: m.name,
+      price: m.price,
+      img: m.img || '',
+      station: stationForMenuItem(m),
+      stationAddedAt: Date.now(),
+      stationBatchId,
+      qty
+    });
   }
   if (!items.length) {
     return s.status(400).json({ error: "Savat bo'sh" });
