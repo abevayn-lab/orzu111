@@ -197,6 +197,8 @@
     <p>RESTORAN · MENYU</p>
   </div>
 
+  <button id="callWaiterBtn" type="button" onclick="callWaiter()" style="display:none;width:calc(100% - 28px);max-width:520px;margin:0 auto 14px;padding:15px 18px;border:1px solid #f4c76b;border-radius:14px;background:linear-gradient(110deg,#3a2812,#21170f);color:#ffe39a;font-size:16px;font-weight:800;box-shadow:0 5px 18px #0006">🔔 OFITSIANT CHAQIRISH</button>
+
   <div class="tabs" id="tb"></div>
 
   <div class="wrap">
@@ -233,6 +235,38 @@
       return res.json();
     }
 
+    let waiterCallSending = false;
+    async function callWaiter() {
+      if (waiterCallSending || !QR_LOCKED || IS_TAKEAWAY) return;
+      const button = document.getElementById('callWaiterBtn');
+      if (!button) return;
+      waiterCallSending = true;
+      button.disabled = true;
+      button.textContent = '⏳ OFITSIANT CHAQIRILMOQDA...';
+      try {
+        const response = await fetch('/api/qr/call', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ table: T, qr: QR })
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || 'Ofitsiant chaqirilmadi');
+        button.textContent = result.pending ? '🔔 OFITSIANTGA CHAQIRUV YUBORILGAN' : '✓ OFITSIANTGA SIGNAL YUBORILDI';
+        setTimeout(() => {
+          if (button.isConnected) {
+            button.disabled = false;
+            button.textContent = '🔔 OFITSIANT QAYTA CHAQIRISH';
+          }
+          waiterCallSending = false;
+        }, 20000);
+      } catch (error) {
+        button.disabled = false;
+        button.textContent = '🔔 OFITSIANT CHAQIRISH';
+        waiterCallSending = false;
+        alert(error.message || 'Chaqiruv yuborilmadi');
+      }
+    }
+
     async function init() {
       try {
         if (QR) {
@@ -244,6 +278,8 @@
           // Legacy printed QR codes only carried ?table=<number>.
           QR_LOCKED = true;
         }
+        const callButton = document.getElementById('callWaiterBtn');
+        if (callButton && QR_LOCKED && !IS_TAKEAWAY) callButton.style.display = 'block';
         const data = await fetchMenuData();
         C = data.cats || [];
         M = data.menu || [];
