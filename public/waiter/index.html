@@ -331,6 +331,8 @@
     let firstOrdersLoad = true;
     let soundContext = null;
     let waiterPushConfigured = false;
+    let activeWaiterCallId = '';
+    let waiterCallAlarm = null;
     let MENU = [], MCATS = [], SEL = {}, TGT = 0;
 
     const f = n => Number(n || 0).toLocaleString('uz-UZ') + " so'm";
@@ -421,6 +423,45 @@
       } catch (e) { console.warn('Bildirishnoma ko‘rsatilmadi:', e); }
     }
 
+    function showWaiterCall(call) {
+      if (!call || !call.id || activeWaiterCallId === call.id) return;
+      activeWaiterCallId = call.id;
+      document.getElementById('waiter-call-alert')?.remove();
+      const overlay = document.createElement('div');
+      overlay.id = 'waiter-call-alert';
+      overlay.style.cssText = 'position:fixed;inset:0;z-index:200000;background:rgba(0,0,0,.82);display:flex;align-items:center;justify-content:center;padding:20px';
+      overlay.innerHTML = '<section style="width:min(100%,420px);background:linear-gradient(145deg,#3b160f,#170d09);border:3px solid #ffcf62;border-radius:22px;padding:28px 22px;text-align:center;box-shadow:0 0 45px #ffb52b88;color:#fff"><div style="font-size:54px;line-height:1.2">🔔</div><h2 style="color:#ffdc8a;font-size:27px;margin:12px 0">MIJOZ OFITSIANTNI CHAQIRDI!</h2><div style="font-size:38px;font-weight:900;margin:14px 0">STOL ' + esc(call.table) + '</div><p style="color:#f7d9ad;margin:0 0 22px">Mijoz xizmat kutmoqda</p><button id="ack-waiter-call" style="width:100%;padding:17px;border:0;border-radius:14px;background:linear-gradient(110deg,#ffe18d,#d58e20);color:#241606;font-size:19px;font-weight:900">✓ TASDIQLASH</button></section>';
+      document.body.appendChild(overlay);
+      const alarm = () => { beep(); };
+      alarm();
+      if (waiterCallAlarm) clearInterval(waiterCallAlarm);
+      waiterCallAlarm = setInterval(alarm, 1250);
+      overlay.querySelector('#ack-waiter-call')?.addEventListener('click', async () => {
+        const button = overlay.querySelector('#ack-waiter-call');
+        if (button) { button.disabled = true; button.textContent = 'SAQLANMOQDA...'; }
+        try {
+          const response = await fetch('/api/waiter/calls/ack', {
+            method: 'POST', headers: waiterHeaders(), body: JSON.stringify({ callId: call.id })
+          });
+          const result = await response.json().catch(() => ({}));
+          if (!response.ok) throw new Error(result.error || 'Tasdiqlash saqlanmadi');
+          if (waiterCallAlarm) clearInterval(waiterCallAlarm);
+          waiterCallAlarm = null;
+          activeWaiterCallId = '';
+          overlay.remove();
+          const registration = await navigator.serviceWorker?.getRegistration('/');
+          if (registration) {
+            const notifications = await registration.getNotifications({ tag: 'orzu-waiter-call-' + call.id });
+            notifications.forEach(notification => notification.close());
+          }
+          toast('✓ Stol ' + call.table + ' chaqiruvi tasdiqlandi');
+        } catch (error) {
+          if (button) { button.disabled = false; button.textContent = '✓ TASDIQLASH'; }
+          toast('✕ ' + (error.message || 'Xatolik'), true);
+        }
+      });
+    }
+
     function toast(m, bad) {
       const t = document.createElement('div');
       t.textContent = m;
@@ -495,6 +536,11 @@
 
         O = nextO;
         SHIFT = nextShift;
+        const callsResponse = await fetch('/api/waiter/calls', { headers: waiterHeaders(), cache: 'no-store' });
+        if (callsResponse.ok) {
+          const calls = await callsResponse.json();
+          if (Array.isArray(calls) && calls.length) showWaiterCall(calls.slice().sort((a, b) => Number(a.createdAt) - Number(b.createdAt))[0]);
+        }
 
         const fresh = O.filter(o => o.status === 'new' && !firstOrdersLoad && !knownNewIds.has(String(o.id) + ':' + String(o.time)));
         fresh.forEach(order => { beep(); notifyNewOrder(order); });
