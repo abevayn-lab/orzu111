@@ -765,16 +765,18 @@ app.get('/api/station/orders', stationAuth, (q, s) => {
   const closedAt = Number.isFinite(rawClosedAt) ? rawClosedAt : 0;
   // Build a separate ticket for every QR submission (batch), even when
   // several submissions belong to the same still-open table order.
-  const tickets: Array<{ id: number; table: string; waiterName: string; time: number; status: string; batchId: string; items: Array<{ index: number; name: string; img: string; qty: number; kitchenStatus: string }> }> = [];
+  const tickets: Array<{ id: number; table: string; waiterName: string; time: number; status: string; batchId: string; items: Array<{ index: number; name: string; img: string; qty: number; atkazQty: number; atkazEntries: AtkazEntry[]; kitchenStatus: string }> }> = [];
   for (const order of O.list) {
-    const batches = new Map<string, { time: number; items: Array<{ index: number; name: string; img: string; qty: number; kitchenStatus: string }> }>();
+    const batches = new Map<string, { time: number; items: Array<{ index: number; name: string; img: string; qty: number; atkazQty: number; atkazEntries: AtkazEntry[]; kitchenStatus: string }> }>();
     (order.items || []).forEach((item, index) => {
       const itemTime = Number(item.stationAddedAt || orderTimeMs(order));
-      if (stationForOrderItem(item) !== station || itemSaleQty(item) <= 0 || itemTime < closedAt) return;
+      const saleQty = itemSaleQty(item);
+      const atkazQty = itemAtkazQty(item);
+      if (stationForOrderItem(item) !== station || (saleQty <= 0 && atkazQty <= 0) || itemTime < closedAt) return;
       const batchId = item.stationBatchId || `legacy-${order.id}-${index}`;
       const batch = batches.get(batchId) || { time: itemTime, items: [] };
       batch.time = Math.max(batch.time, itemTime);
-      batch.items.push({ index, name: item.name, img: item.img || '', qty: itemSaleQty(item), kitchenStatus: item.kitchenStatus || 'new' });
+      batch.items.push({ index, name: item.name, img: item.img || '', qty: saleQty, atkazQty, atkazEntries: item.atkazEntries || [], kitchenStatus: item.kitchenStatus || 'new' });
       batches.set(batchId, batch);
     });
     for (const [batchId, batch] of batches) {
