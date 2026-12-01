@@ -105,6 +105,7 @@ interface OrderItem {
   kitchenStatus?: 'new' | 'preparing' | 'ready' | 'served';
   station?: 'somsachi' | 'salatchi' | 'oshpaz' | 'waiter';
   stationAddedAt?: number;
+  stationBatchId?: string;
 }
 
 interface Order {
@@ -629,6 +630,7 @@ app.post('/api/order', async (q, s) => {
   const scannedTable = String(q.body.table || '').trim();
   const qrToken = String(q.body.qr || '');
   const items: OrderItem[] = [];
+  const stationBatchId = `qr-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   if (!/^[A-Za-z0-9_-]{1,20}$/.test(scannedTable)) return s.status(400).json({ error: 'Stol raqami noto‘g‘ri' });
   if (!Array.isArray(q.body.items)) return s.status(400).json({ error: 'Buyurtma mahsulotlari noto‘g‘ri yuborildi' });
   // Backward compatibility: previously printed table QR codes contain ?table=<number>
@@ -661,6 +663,7 @@ app.post('/api/order', async (q, s) => {
         img: m.img || '',
         station: stationForMenuItem(m),
         stationAddedAt: Date.now(),
+        stationBatchId,
         qty
       });
     }
@@ -681,21 +684,9 @@ app.post('/api/order', async (q, s) => {
 
   if (activeTableOrder) {
     const previousOrder = JSON.parse(JSON.stringify(activeTableOrder)) as Order;
-    for (const incoming of items) {
-      const existingItem = activeTableOrder.items.find(item => item.name === incoming.name && item.price === incoming.price);
-      if (existingItem) {
-        if (existingItem.qty + incoming.qty > 99) {
-          return s.status(400).json({ error: 'Bir mahsulot miqdori 99 tadan oshmasin' });
-        }
-        existingItem.qty += incoming.qty;
-        existingItem.station = incoming.station || stationForOrderItem(incoming);
-        existingItem.stationAddedAt = Date.now();
-        // A repeat QR order is new kitchen work, even when the same dish was already served.
-        existingItem.kitchenStatus = 'new';
-      } else {
-        activeTableOrder.items.push(incoming);
-      }
-    }
+    // Keep every QR submission as a separate kitchen ticket. Do not merge
+    // identical dishes into an earlier ticket for the same table.
+    activeTableOrder.items.push(...items);
     activeTableOrder.total = activeTableOrder.items.reduce((sum, item) => sum + item.price * item.qty, 0);
     activeTableOrder.status = 'new';
     activeTableOrder.time = Date.now();
@@ -778,17 +769,26 @@ app.get('/api/station/orders', stationAuth, (q, s) => {
   const station = String(q.query.station || '');
   const rawClosedAt = Number(O.dayClosures.stations?.[station] || 0);
   const closedAt = Number.isFinite(rawClosedAt) ? rawClosedAt : 0;
-  // Filter by when each product was added, not by the order's original time.
-  // New items added to an older open order after day-close must still appear.
-  const orders = O.list.slice().sort((a,b) => orderTimeMs(a) - orderTimeMs(b)).map(o => ({
-    id: o.id, table: o.table, waiterName: o.waiterName, time: o.time, status: o.status,
-    items: (o.items || []).map((item, index) => ({ item, index }))
-      .filter(x => stationForOrderItem(x.item) === station &&
-        itemSaleQty(x.item) > 0 &&
-        Number(x.item.stationAddedAt || orderTimeMs(o)) >= closedAt)
-      .map(x => ({ index: x.index, name: x.item.name, img: x.item.img || '', qty: itemSaleQty(x.item), kitchenStatus: x.item.kitchenStatus || 'new' }))
-  })).filter(o => o.items.length);
-  s.json({ station, orders });
+  // Build a separate ticket for every QR submission (batch), even when
+  // several submissions belong to the same still-open table order.
+  const tickets: Array<{ id: number; table: string; waiterName: string; time: number; status: string; batchId: string; items: Array<{ index: number; name: string; img: string; qty: number; kitchenStatus: string }> }> = [];
+  for (const order of O.list) {
+    const batches = new Map<string, { time: number; items: Array<{ index: number; name: string; img: string; qty: number; kitchenStatus: string }> }>();
+    (order.items || []).forEach((item, index) => {
+      const itemTime = Number(item.stationAddedAt || orderTimeMs(order));
+      if (stationForOrderItem(item) !== station || itemSaleQty(item) <= 0 || itemTime < closedAt) return;
+      const batchId = item.stationBatchId || `legacy-${order.id}-${index}`;
+      const batch = batches.get(batchId) || { time: itemTime, items: [] };
+      batch.time = Math.max(batch.time, itemTime);
+      batch.items.push({ index, name: item.name, img: item.img || '', qty: itemSaleQty(item), kitchenStatus: item.kitchenStatus || 'new' });
+      batches.set(batchId, batch);
+    });
+    for (const [batchId, batch] of batches) {
+      tickets.push({ id: order.id, table: order.table, waiterName: order.waiterName, time: batch.time, status: order.status, batchId, items: batch.items });
+    }
+  }
+  tickets.sort((a, b) => b.time - a.time);
+  s.json({ station, orders: tickets });
 });
 app.post('/api/station/close-day', stationAuth, async (q, s) => {
   const station = String(q.body.station || q.query.station || '');
