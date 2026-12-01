@@ -759,7 +759,6 @@
         .map(([menuId, qty]) => ({ menuId: Number(menuId), qty: Number(qty) }));
       if (!items.length) return alert('Avval mahsulot tanlang');
       const total = (DATA.menu || []).reduce((sum, m) => sum + Number(m.price || 0) * Number(saleCart[m.id] || 0), 0);
-      if (!confirm('Kassa savdosi: ' + money(total) + '\\nXizmat haqi 5%: ' + money(Math.floor((total * 0.05) / 100) * 100) + '\\nJami: ' + money(total + Math.floor((total * 0.05) / 100) * 100) + '\\nTo‘lovni qabul qilamizmi?')) return;
       busy = true; renderSaleCart();
       try {
         const result = await api('/api/cashier/direct-sale', 'POST', {
@@ -767,7 +766,6 @@
         });
         saleCart = {};
         await refresh();
-        alert('Savdo saqlandi va hisob yopildi. Chek avtomatik chiqarilmadi.');
       } catch (e) {
         alert('Savdoni saqlash yoki chek chiqarishda xato: ' + e.message);
       } finally { busy = false; renderSaleCart(); }
@@ -1217,7 +1215,6 @@
       if (!order || order.status === 'paid' || isTakeawayOrder(order)) return;
       const remove = !order.serviceFeeRemoved;
       const action = remove ? '5% xizmat haqini olib tashlaymizmi?' : '5% xizmat haqini qaytaramizmi?';
-      if (!confirm('Stol ' + order.table + ' · ' + action)) return;
       busy = true;
       try {
         const result = await api('/api/cashier/service-fee', 'POST', {orderId:id, removed:remove});
@@ -1233,7 +1230,6 @@
       if (busy) return;
       const o = DATA.orders.find(x => Number(x.id) === id);
       if (!o) return;
-      if (!confirm('Stol ' + o.table + ' · Savdo: ' + money(orderAmounts(o).subtotal) + ' · Xizmat haqi 5%: ' + money(orderAmounts(o).service) + ' · Jami: ' + money(orderAmounts(o).total) + ' to‘lovini qabul qilasizmi?')) return;
       busy = true;
       try {
         const d = await api('/api/cashier/pay', 'POST', {
@@ -1255,7 +1251,6 @@
       if (busy) return;
       const order = DATA.orders.find(x => Number(x.id) === Number(id));
       if (!order || order.status !== 'paid') return;
-      if (!confirm('Stol ' + order.table + ' · #' + order.id + ' to‘lovini qaytarib, stolni qayta ochamizmi?')) return;
       busy = true;
       try {
         const d = await api('/api/cashier/refund', 'POST', { orderId:id, cashierName:'Kassir' });
@@ -1290,7 +1285,6 @@
 
     async function closeDay() {
       if (busy) return;
-      if (!confirm('KUNLIK HISOBOTNI YOPAMIZMI?\n\nKassa ekrani yangi kunga tozalanadi, barcha buyurtmalar tarixi esa Admin panelida saqlanib qoladi.')) return;
       busy = true;
       try {
         const d = await api('/api/cashier/close-day', 'POST', {});
