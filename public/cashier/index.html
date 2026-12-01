@@ -981,7 +981,7 @@
       const waiterId = $('newOrderWaiter')?.value || selectedOrderWaiter;
       if (!waiterId) return alert('Buyurtma uchun ofitsiantni tanlang.');
       busy=true;try{const d=await api('/api/cashier/create-order','POST',{table:selectedTable,waiterId,items:newOrderItems});
-        DATA.orders.unshift(d.order);updateStats();render();closeNewOrder();alert('Buyurtma saqlandi: '+money(d.order.total));
+        DATA.orders.unshift(d.order);updateStats();render();closeNewOrder();
       }catch(e){alert('Saqlashda xato: '+e.message)}finally{busy=false;}
     }
 
@@ -1158,7 +1158,7 @@
         updateStats();
         render();
         closeEdit();
-        alert(result.deleted ? 'Buyurtma bekor qilindi. Stol/kabina bo‘shatildi.' : 'Buyurtma yangilandi. Jami: ' + money(result.order.total));
+
       } catch(e) {
         alert('Saqlashda xato: ' + e.message);
       } finally {
