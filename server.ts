@@ -649,16 +649,18 @@ app.post('/api/qr/call', async (q, s) => {
     .filter(order => String(order.table).trim().toLowerCase() === table.toLowerCase() && order.status !== 'paid')
     .sort((a, b) => orderTimeMs(b) - orderTimeMs(a))[0];
 
+  const available = CFG.waiters.filter(waiter => waiter && waiter.id != null && O.waiterShifts?.[waiter.id]?.online === true);
+  if (!available.length) return s.status(409).json({ error: 'Hozircha onlayn ofitsiant yo‘q. Iltimos, xodimni chaqiring.' });
   let assigned = CFG.waiters.find(waiter => Number(waiter.id) === Number(activeOrder?.waiter));
-  if (!assigned) {
-    const available = CFG.waiters.filter(waiter => waiter && waiter.id != null && O.waiterShifts?.[waiter.id]?.online === true);
-    if (!available.length) return s.status(409).json({ error: 'Hozircha onlayn ofitsiant yo‘q. Iltimos, xodimni chaqiring.' });
+  // Buyurtma oldin oflayn ofitsiantga biriktirilgan bo‘lsa, chaqiruv onlayn xodimga yo‘naltiriladi.
+  if (!assigned || O.waiterShifts?.[assigned.id]?.online !== true) {
     const nextIndex = O.nextWaiterIndex % available.length;
     assigned = available[nextIndex];
     O.nextWaiterIndex = (nextIndex + 1) % available.length;
     if (activeOrder) {
       activeOrder.waiter = assigned.id;
       activeOrder.waiterName = assigned.name;
+      if (!await save('orders')) return s.status(500).json({ error: 'Ofitsiant biriktirilmadi. Qayta urinib ko‘ring.' });
     }
   }
   const pending = (O.waiterCalls || []).find(call => call.table.toLowerCase() === table.toLowerCase() && !call.acknowledgedAt);
@@ -702,6 +704,63 @@ app.post('/api/qr/call', async (q, s) => {
     }
   }
   s.json({ ok: true, waiterName: assigned.name });
+});
+
+// CASHIER: qaytarilgan to‘lovni bekor qilib, stolni yana faol holatga qaytarish.
+app.post('/api/cashier/refund', cashier, async (q, s) => {
+  const order = O.list.find(item => String(item.id) === String(q.body.orderId));
+  if (!order) return s.status(404).json({ error: 'Buyurtma topilmadi' });
+  if (order.status !== 'paid') return s.status(409).json({ error: 'Bu buyurtma to‘langan holatda emas' });
+  const previous = { status: order.status, paidAt: order.paidAt, paidBy: order.paidBy, paymentMethod: order.paymentMethod };
+  order.status = 'accepted';
+  order.refundedAt = Date.now();
+  order.refundedBy = String(q.body.cashierName || 'Kassir').slice(0, 60);
+  delete order.paidAt;
+  delete order.paidBy;
+  delete order.paymentMethod;
+  if (!await save('orders')) {
+    order.status = previous.status;
+    if (previous.paidAt === undefined) delete order.paidAt; else order.paidAt = previous.paidAt;
+    if (previous.paidBy === undefined) delete order.paidBy; else order.paidBy = previous.paidBy;
+    if (previous.paymentMethod === undefined) delete order.paymentMethod; else order.paymentMethod = previous.paymentMethod;
+    delete order.refundedAt; delete order.refundedBy;
+    return s.status(500).json({ error: 'To‘lovni qaytarish saqlanmadi' });
+  }
+  s.json({ ok: true, order });
+});
+
+// CASHIER: stol buyurtmasini boshqa ofitsiantga o‘tkazish.
+app.post('/api/cashier/transfer-waiter', cashier, async (q, s) => {
+  const order = O.list.find(item => String(item.id) === String(q.body.orderId));
+  const waiter = CFG.waiters.find(item => String(item.id) === String(q.body.waiterId));
+  if (!order) return s.status(404).json({ error: 'Buyurtma topilmadi' });
+  if (order.status === 'paid') return s.status(409).json({ error: 'To‘langan stol ofitsiantga o‘tkazilmaydi' });
+  if (!waiter) return s.status(404).json({ error: 'Ofitsiant topilmadi' });
+  const previous = { waiter: order.waiter, waiterName: order.waiterName };
+  order.waiter = waiter.id;
+  order.waiterName = waiter.name;
+  for (const call of O.waiterCalls || []) {
+    if (String(call.table).toLowerCase() === String(order.table).toLowerCase() && !call.acknowledgedAt) {
+      call.waiterId = waiter.id; call.waiterName = waiter.name;
+    }
+  }
+  if (!await save('orders')) {
+    order.waiter = previous.waiter; order.waiterName = previous.waiterName;
+    return s.status(500).json({ error: 'Ofitsiantga o‘tkazish saqlanmadi' });
+  }
+  if (O.waiterShifts?.[waiter.id]?.online) {
+    for (const target of (O.pushSubscriptions || []).filter(record => record.station === 'waiter' && Number(record.waiterId) === Number(waiter.id))) {
+      try {
+        await webpush.sendNotification(target.subscription as any, JSON.stringify({
+          title: 'ORZU · STOL SIZGA O‘TKAZILDI',
+          body: 'STOL ' + order.table + ' · Buyurtma #' + order.id,
+          tag: 'orzu-transfer-' + order.id + '-' + Date.now(),
+          url: '/waiter/'
+        }), { TTL: 3600, urgency: 'high' });
+      } catch (error) { console.warn('ORZU waiter transfer push failed:', Number((error as any)?.statusCode || 0)); }
+    }
+  }
+  s.json({ ok: true, order });
 });
 
 // WAITER CALLS: only the assigned waiter can see and acknowledge a call.
