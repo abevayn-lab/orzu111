@@ -154,8 +154,17 @@ interface PushSubscriptionRecord {
   waiterId?: number;
   subscription: { endpoint: string; keys: { p256dh: string; auth: string }; [key: string]: unknown };
 }
+interface WaiterCall {
+  id: string;
+  table: string;
+  waiterId: number;
+  waiterName: string;
+  createdAt: number;
+  acknowledgedAt?: number;
+}
 interface AppOrders {
   list: Order[];
+  waiterCalls?: WaiterCall[];
   seq: number;
   nextWaiterIndex: number;
   statsResetAt?: number;
@@ -310,6 +319,7 @@ async function load() {
   if (!O.waiterShifts || typeof O.waiterShifts !== 'object') O.waiterShifts = {};
   if (!Array.isArray(O.printJobs)) O.printJobs = [];
   if (!Array.isArray(O.pushSubscriptions)) O.pushSubscriptions = [];
+  if (!Array.isArray(O.waiterCalls)) O.waiterCalls = [];
   if (!O.cashierSettings || typeof O.cashierSettings !== 'object') {
     O.cashierSettings = { printerIp: '192.168.1.51' };
   }
@@ -623,6 +633,94 @@ app.get('/api/qr/verify', (q, s) => {
   const token = String(q.query.qr || '');
   if (!validTableQrToken(table, token)) return s.status(401).json({ valid: false, error: 'QR kod noto‘g‘ri yoki eskirgan' });
   s.json({ valid: true, table });
+});
+
+// CUSTOMER WAITER CALL: route the request to the waiter assigned to this table.
+app.post('/api/qr/call', async (q, s) => {
+  const scannedTable = String(q.body.table || '').trim();
+  const qrToken = String(q.body.qr || '');
+  const legacyTableQr = !qrToken && /^[A-Za-z0-9_-]{1,20}$/.test(scannedTable);
+  if (!/^[A-Za-z0-9_-]{1,20}$/.test(scannedTable) ||
+      (!validTableQrToken(scannedTable, qrToken) && !legacyTableQr)) {
+    return s.status(403).json({ error: 'Stol QR kodi tasdiqlanmadi' });
+  }
+  const table = ({ '11': 'K-11', '12': 'K-12', '13': 'K-13', '14': 'K-14' } as Record<string, string>)[scannedTable] || scannedTable;
+  const activeOrder = O.list
+    .filter(order => String(order.table).trim().toLowerCase() === table.toLowerCase() && order.status !== 'paid')
+    .sort((a, b) => orderTimeMs(b) - orderTimeMs(a))[0];
+
+  let assigned = CFG.waiters.find(waiter => Number(waiter.id) === Number(activeOrder?.waiter));
+  if (!assigned) {
+    const available = CFG.waiters.filter(waiter => waiter && waiter.id != null && O.waiterShifts?.[waiter.id]?.online === true);
+    if (!available.length) return s.status(409).json({ error: 'Hozircha onlayn ofitsiant yo‘q. Iltimos, xodimni chaqiring.' });
+    const nextIndex = O.nextWaiterIndex % available.length;
+    assigned = available[nextIndex];
+    O.nextWaiterIndex = (nextIndex + 1) % available.length;
+    if (activeOrder) {
+      activeOrder.waiter = assigned.id;
+      activeOrder.waiterName = assigned.name;
+    }
+  }
+  const pending = (O.waiterCalls || []).find(call => call.table.toLowerCase() === table.toLowerCase() && !call.acknowledgedAt);
+  if (pending) return s.json({ ok: true, pending: true, waiterName: pending.waiterName });
+
+  const call: WaiterCall = {
+    id: 'wc-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8),
+    table,
+    waiterId: assigned.id,
+    waiterName: assigned.name,
+    createdAt: Date.now()
+  };
+  if (!Array.isArray(O.waiterCalls)) O.waiterCalls = [];
+  O.waiterCalls = O.waiterCalls.filter(item => !item.acknowledgedAt || Date.now() - Number(item.acknowledgedAt) < 86400000);
+  O.waiterCalls.push(call);
+  if (!await save('orders')) {
+    O.waiterCalls = O.waiterCalls.filter(item => item.id !== call.id);
+    return s.status(500).json({ error: 'Chaqiruv saqlanmadi. Qayta urinib ko‘ring.' });
+  }
+
+  if (PUSH_ENABLED) {
+    const expired = new Set<string>();
+    const payload = JSON.stringify({
+      title: 'ORZU · OFITSIANT CHAQIRUVI',
+      body: 'STOL ' + table + ' sizni chaqiryapti. Tasdiqlash uchun ilovani oching.',
+      tag: 'orzu-waiter-call-' + call.id,
+      url: '/waiter/?call=' + encodeURIComponent(call.id),
+      callId: call.id
+    });
+    for (const target of (O.pushSubscriptions || []).filter(record => record.station === 'waiter' && Number(record.waiterId) === Number(assigned!.id))) {
+      try { await webpush.sendNotification(target.subscription as any, payload, { TTL: 3600, urgency: 'high' }); }
+      catch (error) {
+        const status = Number((error as any)?.statusCode || 0);
+        if (status === 404 || status === 410) expired.add(target.subscription.endpoint);
+        else console.warn('ORZU waiter-call push failed:', status || 'unknown');
+      }
+    }
+    if (expired.size) {
+      O.pushSubscriptions = O.pushSubscriptions.filter(record => !expired.has(record.subscription.endpoint));
+      await save('orders');
+    }
+  }
+  s.json({ ok: true, waiterName: assigned.name });
+});
+
+// WAITER CALLS: only the assigned waiter can see and acknowledge a call.
+app.get('/api/waiter/calls', wt, (q: WaiterRequest, s: Response) => {
+  s.set('Cache-Control', 'no-store');
+  s.json((O.waiterCalls || []).filter(call => Number(call.waiterId) === Number(q.w!.id) && !call.acknowledgedAt));
+});
+app.post('/api/waiter/calls/ack', wt, async (q: WaiterRequest, s: Response) => {
+  const call = (O.waiterCalls || []).find(item => item.id === String(q.body.callId || '') && Number(item.waiterId) === Number(q.w!.id));
+  if (!call) return s.status(404).json({ error: 'Chaqiruv topilmadi yoki boshqa ofitsiantga tegishli' });
+  if (!call.acknowledgedAt) {
+    const previous = call.acknowledgedAt;
+    call.acknowledgedAt = Date.now();
+    if (!await save('orders')) {
+      call.acknowledgedAt = previous;
+      return s.status(500).json({ error: 'Tasdiqlash saqlanmadi' });
+    }
+  }
+  s.json({ ok: true });
 });
 
 // CUSTOMER ORDER
