@@ -121,6 +121,8 @@ interface Order {
   paidBy?: string;
   paymentMethod?: string;
   serviceFeeRemoved?: boolean;
+  refundedAt?: number;
+  refundedBy?: string;
 }
 
 interface WaiterSession {
