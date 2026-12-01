@@ -437,7 +437,45 @@
       }
     }
 
-  </style>
+  
+    /* Kassir menyusi: sodda bo'limlar, tez tanlanadigan mahsulotlar */
+    #newOrderModal .new-order-panel, #editModal .edit-panel { background:#f4f3ed; color:#202020; border:1px solid #c9c7bd; }
+    #newOrderModal .new-order-heading { background:#f4f3ed; border-bottom:1px solid #d5d3c9; }
+    #newOrderModal .new-order-heading h3, #newOrderModal #newOrderInfo, #newOrderModal label, #editModal .edit-panel h3, #editModal .edit-panel p { color:#242424 !important; }
+    #newOrderModal .new-order-heading .btn, #newOrderModal #newOrderWaiter { background:#fff; color:#222; border:1px solid #c8c6bc; }
+    #newOrderCategories, #editMenuCategories { display:flex; flex-wrap:nowrap; gap:7px; overflow-x:auto; overflow-y:hidden; padding:5px 2px 10px; margin:5px 0 10px; scroll-snap-type:x proximity; -webkit-overflow-scrolling:touch; }
+    #newOrderCategories .sale-cat, #editMenuCategories .sale-cat { flex:0 0 auto; width:auto; min-width:105px; min-height:42px; max-width:180px; display:flex; flex-direction:row; justify-content:center; align-items:center; gap:6px; padding:8px 12px; border:1px solid #c7c4b8; border-radius:8px; background:#fff; color:#292929; font-size:13px; font-weight:800; white-space:nowrap; scroll-snap-align:start; }
+    #newOrderCategories .sale-cat.active, #editMenuCategories .sale-cat.active { background:#684719; border:1px solid #684719; color:#fff; }
+    .cashier-category-icon { font-size:17px; line-height:1; }
+    #newOrderProducts, #editMenuProducts { display:grid; grid-template-columns:repeat(auto-fill,minmax(205px,1fr)); gap:8px; align-content:start; }
+    #newOrderProducts .cashier-simple-product, #editMenuProducts .cashier-edit-simple-product { min-width:0; min-height:82px; padding:10px 11px; border:1px solid #d4d1c6; border-radius:8px; background:#fff; box-shadow:0 1px 2px #0000000a; }
+    #newOrderProducts .sale-product-name, #editMenuProducts .sale-product-name { min-height:0; color:#222; font-size:14px; font-weight:750; }
+    #newOrderProducts .sale-product-bottom, #editMenuProducts .sale-product-bottom { display:flex; flex-direction:row; align-items:center; justify-content:space-between; gap:8px; }
+    #newOrderProducts .sale-product-bottom>b, #editMenuProducts .sale-product-bottom>b { color:#684719 !important; font-size:13px; font-weight:800; }
+    #newOrderProducts .sale-qty, #editMenuProducts .sale-qty { display:flex; align-items:center; gap:5px; }
+    #newOrderProducts .sale-qty button, #editMenuProducts .sale-qty button { width:32px; height:32px; flex:0 0 32px; border-radius:7px; background:#eeeae0; border:1px solid #c8c3b5; color:#222; font-size:20px; }
+    #newOrderProducts .sale-qty button.plus, #editMenuProducts .sale-qty button.plus { background:#684719; border-color:#684719; color:#fff; }
+    #newOrderProducts .sale-qty .qty-manual, #editMenuProducts .sale-qty .qty-manual { width:36px; height:30px; background:#fff; color:#222; border:1px solid #c8c3b5; }
+    #newOrderModal .sale-cart { background:#fff; border:1px solid #d4d1c6; border-radius:8px; color:#222; }
+    #newOrderModal .sale-cart b, #newOrderModal .sale-cart-total, #newOrderModal .sale-cart-row, #newOrderModal .sale-cart span, #newOrderModal #newOrderServiceNote { color:#222 !important; }
+    #newOrderModal .sale-cart-total { border-top:1px solid #ddd; padding-top:9px; }
+    #newOrderModal #newOrderItems { max-height:125px; overflow:auto; }
+    #newOrderModal #newOrderItems .sale-cart-row { border-bottom:1px solid #eee; }
+    #newOrderModal #newOrderItems .sale-cart-row small { color:#666 !important; }
+    #newOrderModal .sale-cart .btn { background:#684719; color:#fff; border:0; border-radius:7px; }
+    #editMenuProducts .sale-empty, #newOrderProducts .sale-empty { color:#555; }
+    @media(max-width:600px) {
+      #newOrderModal .new-order-panel { width:98vw; max-height:94vh; padding:10px; }
+      #newOrderCategories .sale-cat, #editMenuCategories .sale-cat { min-width:92px; min-height:40px; font-size:12px; }
+      #newOrderProducts, #editMenuProducts { grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
+      #newOrderProducts .cashier-simple-product, #editMenuProducts .cashier-edit-simple-product { min-height:78px; padding:8px; }
+      #newOrderProducts .sale-product-name, #editMenuProducts .sale-product-name { font-size:12px; }
+      #newOrderProducts .sale-product-bottom, #editMenuProducts .sale-product-bottom { flex-wrap:wrap; }
+      #newOrderProducts .sale-qty button, #editMenuProducts .sale-qty button { width:29px; height:29px; flex-basis:29px; }
+      #newOrderModal .new-order-heading { top:-10px; }
+    }
+
+</style>
 
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="ORZU Kassir">
@@ -700,237 +738,9 @@
       const catsEl = $('saleCategories'), productsEl = $('saleProducts');
       if (!catsEl || !productsEl) return;
       const cats = DATA.cats || [], menu = (DATA.menu || []).filter(m => !m.hidden);
-      catsEl.innerHTML = cats.map((name, i) => {
-        const first = menu.find(m => Number(m.cat) === i && typeof m.img === 'string' && m.img.startsWith('data:image/'));
-        return `<button type="button" class="sale-cat ${i === saleCat ? 'active' : ''}" onclick="saleCat=${i};renderSale()">
-          ${first ? `<img src="${esc(first.img)}" alt="">` : '<span style="font-size:30px">🍽️</span>'}
-          <span>${esc(name)}</span></button>`;
-      }).join('') || '<div class="sale-empty">Menyu bo‘limlari topilmadi</div>';
-      const products = menu.filter(m => Number(m.cat) === saleCat);
-      productsEl.innerHTML = products.length ? products.map(m => {
-        const qty = Number(saleCart[m.id] || 0);
-        return `<article class="sale-product">
-          ${m.img && m.img.startsWith('data:image/') ? `<img src="${esc(m.img)}" alt="${esc(m.name)}" onerror="this.style.opacity='.25';this.alt='Rasm mavjud emas'">` : '<div class="sale-product-no-image"></div>'}
-          <div class="sale-product-body"><div class="sale-product-name">${esc(m.name)}</div>
-            <div class="sale-product-bottom"><b style="color:var(--g2);white-space:nowrap">${money(m.price)}</b>
-              <div class="sale-qty">
-                <button type="button" onclick="changeSaleQty(${Number(m.id)},-1)" aria-label="Kamaytirish">−</button>
-                <input class="qty-manual" type="number" min="0" max="99" value="${qty}" onchange="setSaleQty(${Number(m.id)},this.value)" aria-label="Miqdor">
-                <button type="button" class="plus" onclick="changeSaleQty(${Number(m.id)},1)" aria-label="Qo‘shish">+</button>
-              </div>
-            </div>
-          </div></article>`;
-      }).join('') : '<div class="sale-empty">Bu bo‘limda hozircha mahsulot yo‘q</div>';
-      renderSaleCart();
-    }
-
-    function setSaleQty(id, value) {
-      const raw = String(value).trim();
-      if (!/^\d+$/.test(raw)) return renderSale();
-      const next = Math.max(0, Math.min(99, Number(raw)));
-      if (next) saleCart[id] = next; else delete saleCart[id];
-      renderSaleCart();
-    }
-
-    function changeSaleQty(id, delta) {
-      const next = Math.max(0, Math.min(99, Number(saleCart[id] || 0) + delta));
-      if (next) saleCart[id] = next; else delete saleCart[id];
-      renderSale();
-    }
-
-    function renderSaleCart() {
-      const chosen = (DATA.menu || []).filter(m => Number(saleCart[m.id] || 0) > 0);
-      const total = chosen.reduce((sum, m) => sum + Number(m.price || 0) * Number(saleCart[m.id] || 0), 0);
-      const count = chosen.reduce((sum, m) => sum + Number(saleCart[m.id] || 0), 0);
-      $('saleCartItems').innerHTML = chosen.length ? chosen.map(m => `
-        <div class="sale-cart-row"><span>${esc(m.name)} × ${Number(saleCart[m.id])}</span><b>${money(Number(m.price) * Number(saleCart[m.id]))}</b></div>
-      `).join('') : 'Hozircha mahsulot tanlanmagan';
-      $('saleCartItems').innerHTML += total ? '<div class="sale-cart-row"><span>Xizmat haqi 5%</span><b>' + money(Math.floor((total * 0.05) / 100) * 100) + '</b></div>' : '';
-      $('saleTotal').textContent = money(total + Math.floor((total * 0.05) / 100) * 100);
-      $('saleSubmit').disabled = count === 0 || busy;
-      $('saleSubmit').textContent = count ? `✓ Savdoni yakunlash (${count} ta)` : '✓ Savdoni yakunlash';
-    }
-
-    function clearSale() { saleCart = {}; renderSale(); }
-
-    async function submitCashSale() {
-      if (busy) return;
-      const items = Object.entries(saleCart).filter(([, qty]) => Number(qty) > 0)
-        .map(([menuId, qty]) => ({ menuId: Number(menuId), qty: Number(qty) }));
-      if (!items.length) return alert('Avval mahsulot tanlang');
-      const total = (DATA.menu || []).reduce((sum, m) => sum + Number(m.price || 0) * Number(saleCart[m.id] || 0), 0);
-      busy = true; renderSaleCart();
-      try {
-        const result = await api('/api/cashier/direct-sale', 'POST', {
-          items, paymentMethod: $('salePayment').value || 'Naqd'
-        });
-        saleCart = {};
-        await refresh();
-      } catch (e) {
-        alert('Savdoni saqlash yoki chek chiqarishda xato: ' + e.message);
-      } finally { busy = false; renderSaleCart(); }
-    }
-
-    async function refresh() {
-      if (!key) return;
-      DATA = await api('/api/cashier/data');
-      DATA.menu = Array.isArray(DATA.menu) ? DATA.menu : [];
-      DATA.cats = Array.isArray(DATA.cats) ? DATA.cats : [];
-      if (saleCat >= DATA.cats.length) saleCat = 0;
-      if ($('printerIp')) $('printerIp').value = DATA.settings?.printerIp || '192.168.1.51';
-      updateStats();
-      renderWaiters();
-      render();
-      renderSale();
-    }
-
-
-    let ordersRefreshBusy = false;
-    async function refreshOrders() {
-      if (!key || ordersRefreshBusy) return;
-      if (!Array.isArray(DATA.menu) || !DATA.menu.length) return;
-      ordersRefreshBusy = true;
-      try {
-        const d = await api('/api/cashier/orders');
-        const cachedImages = new Map();
-        (DATA.orders || []).forEach(order => (order.items || []).forEach(item => {
-          if (item.img) cachedImages.set(String(order.id) + '|' + item.name, item.img);
-        }));
-        const nextOrders = (d.orders || []).map(order => ({
-          ...order,
-          items: (order.items || []).map(item => ({
-            ...item,
-            img: cachedImages.get(String(order.id) + '|' + item.name) ||
-              DATA.menu.find(menuItem => menuItem.name === item.name)?.img || ''
-          }))
-        }));
-        const orderEvents = new Set(nextOrders.filter(order => order.status !== 'paid').map(order => String(order.id) + ':' + String(order.time)));
-        if (knownCashierOrderEvents === null) {
-          knownCashierOrderEvents = orderEvents;
-        } else {
-          const arrivals = nextOrders.filter(order => order.status !== 'paid' && !knownCashierOrderEvents.has(String(order.id) + ':' + String(order.time)));
-          arrivals.forEach(order => { beepCashier(); notifyCashierNewOrder(order); });
-          knownCashierOrderEvents = orderEvents;
-        }
-        // Ma'lumot o'zgarmagan bo'lsa, ekranni qayta chizmaymiz.
-        if (JSON.stringify(nextOrders) === JSON.stringify(DATA.orders || [])) return;
-        DATA.orders = nextOrders;
-        updateStats();
-        render();
-      } finally {
-        ordersRefreshBusy = false;
-      }
-    }
-
-
-    function renderWaiters() {
-      const el = $('waiterShiftsList');
-      if (!el) return;
-      const list = DATA.waiters || [];
-      const clock = t => t ? new Date(t).toLocaleTimeString('uz-UZ', { hour: '2-digit', minute: '2-digit' }) : '—';
-      el.innerHTML = list.length ? list.map(w => {
-        const sh = w.shift || {};
-        return `
-          <div class="waiter-shift-row">
-            <div>
-              <b>${esc(w.name)}</b>
-              <div class="waiter-shift-meta">
-                <span style="color:${sh.online ? '#54e56c' : '#ff9d85'};font-weight:700">● ${sh.online ? 'ONLAYN' : 'OFLAYN'}</span>
-                · Ish boshladi: ${clock(sh.onlineAt)}
-              </div>
-            </div>
-            <button class="btn ${sh.online ? 'dark' : ''}" style="padding:7px 12px;font-size:12px" onclick="toggleWaiter(${Number(w.id)})">
-              ${sh.online ? 'Oflayn qilish' : 'Onlayn qilish'}
-            </button>
-          </div>
-        `;
-      }).join('') : '<div class="empty">Ofitsiantlar mavjud emas</div>';
-    }
-
-    async function toggleWaiter(id) {
-      const w = (DATA.waiters || []).find(x => String(x.id) === String(id));
-      if (!w) return;
-      const next = !(w.shift && w.shift.online);
-      try {
-        const d = await api('/api/cashier/waiter-presence', 'POST', { waiterId: id, online: next });
-        await refresh();
-      } catch (e) {
-        alert('Xatolik: ' + e.message);
-      }
-    }
-
-    function setTab(t) {
-      tab = t;
-      $('pendingTab').classList.toggle('on', t === 'pending');
-      $('paidTab').classList.toggle('on', t === 'paid');
-      render();
-    }
-
-    function render() {
-      const map = $('floorMap');
-      const detail = $('selectedOrder');
-      if (!map || !detail) return;
-      const q = ($('search')?.value || '').trim().toLowerCase();
-      const list = DATA.orders.filter(o =>
-        (tab === 'paid' ? o.status === 'paid' : o.status !== 'paid') &&
-        (!q || [o.id, o.table, o.waiterName].join(' ').toLowerCase().includes(q))
-      );
-      const tables = [...FLOOR_TABLES];
-      list.forEach(o => { const t=String(o.table || '').trim(); if(t && !tables.includes(t)) tables.push(t); });
-      const tableOrders = table => list.filter(o => String(o.table).trim() === table).sort((a,b)=>Number(b.time||0)-Number(a.time||0));
-      if (!tables.includes(selectedTable)) selectedTable = tables[0] || '1';
-      map.innerHTML = tables.map(table => {
-        const orders = tableOrders(table);
-        const latest = orders[0];
-        const amount = latest ? money(latest.total) : 'Bo‘sh';
-        const special = ['Banket','Soboy'].includes(table) ? ' special' : '';
-        return '<button type="button" class="floor-table'+(latest?' busy':'')+(selectedTable===table?' selected':'')+special+'" onclick="selectTable(\''+esc(table).replace(/\\/g,'\\\\').replace(/'/g,"\\'")+'\')">' +
-          '<span class="table-icon'+(special?' large':'')+'"><b class="table-number">'+esc(table)+'</b></span><span class="table-name">Stol '+esc(table)+'</span><span class="table-meta">'+esc(amount)+'</span></button>';
-      }).join('');
-      const selected = tableOrders(selectedTable);
-      $('selectedTableTitle').textContent = 'Stol: ' + selectedTable;
-      $('selectedTableStatus').textContent = selected.length ? (tab === 'paid' ? 'TO‘LANGAN' : 'BUYURTMA BOR') : 'BO‘SH';
-      $('selectedTableStatus').className = 'badge' + (selected.length ? (tab === 'paid' ? ' paid' : '') : ' paid');
-      detail.innerHTML = selected.length ? selected.map(card).join('') : '<div class="empty">Bu stolda '+(tab==='paid'?'to‘langan buyurtma':'faol buyurtma')+' yo‘q</div>';
-    }
-
-    function openNewOrder() {
-      if (tab === 'paid') return alert('To‘langanlar bo‘limida yangi buyurtma ochib bo‘lmaydi.');
-      // SABOY: har bir yangi menyu chaqiruvi alohida buyurtma yaratadi.
-      // Oddiy stol va kabinalarda esa mavjud faol buyurtmaga qo‘shiladi.
-      const existingOrder = isTakeawayOrder({ table: selectedTable }) ? null : DATA.orders
-        .filter(o => String(o.table || '').trim() === String(selectedTable).trim() && o.status !== 'paid')
-        .sort((a, b) => Number(b.time || 0) - Number(a.time || 0))[0];
-      if (existingOrder) {
-        openEdit(Number(existingOrder.id));
-        return;
-      }
-      newOrderItems = [];
-      newOrderCat = 0;
-      const availableWaiters = (DATA.waiters || []).filter(w => w && w.shift && w.shift.online);
-      if (!availableWaiters.length) return alert('Hozir onlayn ofitsiant yo‘q. Avval ofitsiantni kassadan Onlayn qiling.');
-      selectedOrderWaiter = String(availableWaiters[0].id);
-      $('newOrderInfo').textContent = 'Stol: ' + selectedTable + ' · Ofitsiantni tanlang, so‘ng mahsulotlarni qo‘shing';
-      const waiterSelect = $('newOrderWaiter');
-      waiterSelect.innerHTML = availableWaiters.map(w => '<option value="' + esc(w.id) + '">' + esc(w.name) + '</option>').join('');
-      waiterSelect.value = selectedOrderWaiter;
-      waiterSelect.onchange = () => { selectedOrderWaiter = waiterSelect.value; };
-      renderNewOrderMenu();
-      $('newOrderModal').classList.remove('hidden');
-    }
-    function closeNewOrder(){ $('newOrderModal').classList.add('hidden'); newOrderItems=[]; }
-
-    function renderNewOrderMenu() {
-      const catsEl = $('newOrderCategories'), productsEl = $('newOrderProducts');
-      if (!catsEl || !productsEl) return;
-      const cats = DATA.cats || [], menu = (DATA.menu || []).filter(m => !m.hidden);
-      if (newOrderCat >= cats.length) newOrderCat = 0;
-      catsEl.innerHTML = cats.map((name, i) => {
-        const first = menu.find(m => Number(m.cat) === i && m.img);
-        return '<button type="button" class="sale-cat '+(i === newOrderCat ? 'active' : '')+'" onclick="newOrderCat='+i+';renderNewOrderMenu()">'+
-          (first ? '<img src="'+esc(first.img)+'" alt="">' : '<span style="font-size:30px">🍽️</span>')+
-          '<span>'+esc(name)+'</span></button>';
-      }).join('') || '<div class="sale-empty">Menyu bo‘limlari topilmadi</div>';
+      catsEl.innerHTML = cats.map((name, i) =>
+        '<button type="button" class="sale-cat '+(i === newOrderCat ? 'active' : '')+'" onclick="newOrderCat='+i+';renderNewOrderMenu()"><span class="cashier-category-icon">☷</span><span>'+esc(name)+'</span></button>'
+      ).join('') || '<div class="sale-empty">Menyu bo‘limlari topilmadi</div>';
       const products = menu.filter(m => Number(m.cat) === newOrderCat);
       productsEl.innerHTML = products.length ? products.map(m => {
         const selected = newOrderItems.find(x => Number(x.menuId) === Number(m.id));
@@ -1089,10 +899,9 @@
       if (!catsEl || !productsEl) return;
       const cats = DATA.cats || [], menu = (DATA.menu || []).filter(m => !m.hidden);
       if (editMenuCat >= cats.length) editMenuCat = 0;
-      catsEl.innerHTML = cats.map((cat,i) => {
-        const first = menu.find(m => Number(m.cat) === i && m.img);
-        return '<button type="button" class="sale-cat '+(i===editMenuCat?'active':'')+'" onclick="editMenuCat='+i+';renderEditMenu()">'+(first&&first.img?'<img src="'+esc(first.img)+'" alt="">':'')+esc(cat.name||cat)+'</button>';
-      }).join('');
+      catsEl.innerHTML = cats.map((cat,i) =>
+        '<button type="button" class="sale-cat '+(i===editMenuCat?'active':'')+'" onclick="editMenuCat='+i+';renderEditMenu()"><span class="cashier-category-icon">☷</span><span>'+esc(cat.name||cat)+'</span></button>'
+      ).join('');
       const products = menu.filter(m => Number(m.cat) === editMenuCat);
       productsEl.innerHTML = products.map(m => {
         const selected = editState.additions.find(x => Number(x.menuId) === Number(m.id));
