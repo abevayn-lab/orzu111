@@ -104,6 +104,7 @@ interface OrderItem {
   img?: string;
   kitchenStatus?: 'new' | 'preparing' | 'ready' | 'served';
   station?: 'somsachi' | 'salatchi' | 'oshpaz' | 'waiter';
+  stationAddedAt?: number;
 }
 
 interface Order {
@@ -651,12 +652,15 @@ app.post('/api/order', async (q, s) => {
     if (existing) {
       if (existing.qty + qty > 99) return s.status(400).json({ error: 'Bir mahsulot miqdori 99 tadan oshmasin' });
       existing.qty += qty;
+      existing.station = stationForMenuItem(m);
+      existing.stationAddedAt = Date.now();
     } else {
       items.push({
         name: m.name,
         price: m.price,
         img: m.img || '',
         station: stationForMenuItem(m),
+        stationAddedAt: Date.now(),
         qty
       });
     }
@@ -684,6 +688,8 @@ app.post('/api/order', async (q, s) => {
           return s.status(400).json({ error: 'Bir mahsulot miqdori 99 tadan oshmasin' });
         }
         existingItem.qty += incoming.qty;
+        existingItem.station = incoming.station || stationForOrderItem(incoming);
+        existingItem.stationAddedAt = Date.now();
         // A repeat QR order is new kitchen work, even when the same dish was already served.
         existingItem.kitchenStatus = 'new';
       } else {
@@ -770,11 +776,16 @@ app.get('/api/waiters', (_q, s) => {
 
 app.get('/api/station/orders', stationAuth, (q, s) => {
   const station = String(q.query.station || '');
-  const closedAt = Number(O.dayClosures.stations[station] || 0);
-  const orders = O.list.filter(o => orderTimeMs(o) >= closedAt).slice().sort((a,b) => orderTimeMs(a) - orderTimeMs(b)).map(o => ({
+  const rawClosedAt = Number(O.dayClosures.stations?.[station] || 0);
+  const closedAt = Number.isFinite(rawClosedAt) ? rawClosedAt : 0;
+  // Filter by when each product was added, not by the order's original time.
+  // New items added to an older open order after day-close must still appear.
+  const orders = O.list.slice().sort((a,b) => orderTimeMs(a) - orderTimeMs(b)).map(o => ({
     id: o.id, table: o.table, waiterName: o.waiterName, time: o.time, status: o.status,
-    items: o.items.map((item, index) => ({ item, index }))
-      .filter(x => stationForOrderItem(x.item) === station && itemSaleQty(x.item) > 0)
+    items: (o.items || []).map((item, index) => ({ item, index }))
+      .filter(x => stationForOrderItem(x.item) === station &&
+        itemSaleQty(x.item) > 0 &&
+        Number(x.item.stationAddedAt || orderTimeMs(o)) >= closedAt)
       .map(x => ({ index: x.index, name: x.item.name, img: x.item.img || '', qty: itemSaleQty(x.item), kitchenStatus: x.item.kitchenStatus || 'new' }))
   })).filter(o => o.items.length);
   s.json({ station, orders });
@@ -784,8 +795,10 @@ app.post('/api/station/close-day', stationAuth, async (q, s) => {
   if (!['somsachi', 'salatchi', 'oshpaz'].includes(station)) return s.status(400).json({ error: 'Ish joyi noto‘g‘ri' });
   const previous = Number(O.dayClosures.stations[station] || 0);
   const closedAt = Date.now();
-  const current = O.list.filter(o => orderTimeMs(o) >= previous)
-    .flatMap(o => o.items.filter(item => stationForOrderItem(item) === station));
+  const current = O.list.flatMap(o => (o.items || []).filter(item =>
+    stationForOrderItem(item) === station &&
+    Number(item.stationAddedAt || orderTimeMs(o)) >= previous
+  ));
   O.dayClosures.stations[station] = closedAt;
   if (!await save('orders')) {
     O.dayClosures.stations[station] = previous;
@@ -961,7 +974,7 @@ app.post('/api/waiter/add', wt, async (q: WaiterRequest, s: Response) => {
     const qty = Math.min(99, Number(i.qty) | 0);
     if (m && qty > 0) {
       // Every waiter-entered menu item is explicitly assigned to its production station.
-      items.push({ name: m.name, price: m.price, img: m.img || '', station: stationForMenuItem(m), qty });
+      items.push({ name: m.name, price: m.price, img: m.img || '', station: stationForMenuItem(m), stationAddedAt: Date.now(), qty });
     }
   }
   if (!items.length) return s.status(400).json({ error: 'Taom tanlanmagan' });
@@ -979,6 +992,7 @@ app.post('/api/waiter/add', wt, async (q: WaiterRequest, s: Response) => {
         ex.qty = Math.min(99, ex.qty + it.qty);
         // Repair older items that were saved before station routing was introduced.
         ex.station = it.station;
+        ex.stationAddedAt = Date.now();
       } else {
         o.items.push(it);
       }
@@ -1117,7 +1131,7 @@ app.post('/api/cashier/direct-sale', cashier, async (q: Request, s: Response) =>
     if (!menu || !Number.isInteger(qty) || qty < 1 || qty > 99) {
       return s.status(400).json({ error: 'Mahsulot yoki miqdor noto‘g‘ri' });
     }
-    items.push({ name: menu.name, price: Number(menu.price), img: menu.img || '', station: stationForMenuItem(menu), qty });
+    items.push({ name: menu.name, price: Number(menu.price), img: menu.img || '', station: stationForMenuItem(menu), stationAddedAt: Date.now(), qty });
   }
   if (!items.length) return s.status(400).json({ error: 'Mahsulot tanlanmagan' });
   const now = Date.now();
@@ -1216,7 +1230,7 @@ app.post('/api/cashier/create-order', cashier, async (q: Request, s: Response) =
     if (!menu || !Number.isInteger(qty) || qty < 1 || qty > 99) return s.status(400).json({ error: 'Mahsulot yoki miqdor noto‘g‘ri' });
     const existing = items.find(i => i.name === menu.name && i.price === Number(menu.price));
     if (existing) existing.qty += qty;
-    else items.push({ name: menu.name, price: Number(menu.price), img: menu.img || '', station: stationForMenuItem(menu), qty });
+    else items.push({ name: menu.name, price: Number(menu.price), img: menu.img || '', station: stationForMenuItem(menu), stationAddedAt: Date.now(), qty });
   }
   const order: Order = {
     id: ++O.seq, table, waiter: 0, waiterName: 'Kassir', items,
@@ -1315,13 +1329,15 @@ app.post('/api/cashier/update-order', cashier, async (q: Request, s: Response) =
     if (!menuItem || !Number.isInteger(qty) || qty < 1 || qty > 99) {
       return s.status(400).json({ error: 'Qo‘shilayotgan mahsulot yoki miqdor noto‘g‘ri' });
     }
-    pushItems.push({ name: menuItem.name, price: Number(menuItem.price), img: menuItem.img || '', station: stationForMenuItem(menuItem), qty });
+    pushItems.push({ name: menuItem.name, price: Number(menuItem.price), img: menuItem.img || '', station: stationForMenuItem(menuItem), stationAddedAt: Date.now(), qty });
     const existing = updatedItems.find(item => item.name === menuItem.name && Number(item.price) === Number(menuItem.price));
     if (existing) {
       if (existing.qty + qty > 99) return s.status(400).json({ error: 'Bir mahsulot miqdori 99 tadan oshmasin' });
       existing.qty += qty;
+      existing.station = stationForMenuItem(menuItem);
+      existing.stationAddedAt = Date.now();
     } else {
-      updatedItems.push({ name: menuItem.name, price: Number(menuItem.price), img: menuItem.img || '', station: stationForMenuItem(menuItem), qty });
+      updatedItems.push({ name: menuItem.name, price: Number(menuItem.price), img: menuItem.img || '', station: stationForMenuItem(menuItem), stationAddedAt: Date.now(), qty });
     }
   }
 
