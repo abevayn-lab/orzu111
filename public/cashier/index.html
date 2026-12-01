@@ -438,43 +438,6 @@
     }
 
   
-    /* Kassir menyusi: sodda bo'limlar, tez tanlanadigan mahsulotlar */
-    #newOrderModal .new-order-panel, #editModal .edit-panel { background:#f4f3ed; color:#202020; border:1px solid #c9c7bd; }
-    #newOrderModal .new-order-heading { background:#f4f3ed; border-bottom:1px solid #d5d3c9; }
-    #newOrderModal .new-order-heading h3, #newOrderModal #newOrderInfo, #newOrderModal label, #editModal .edit-panel h3, #editModal .edit-panel p { color:#242424 !important; }
-    #newOrderModal .new-order-heading .btn, #newOrderModal #newOrderWaiter { background:#fff; color:#222; border:1px solid #c8c6bc; }
-    #newOrderCategories, #editMenuCategories { display:flex; flex-wrap:nowrap; gap:7px; overflow-x:auto; overflow-y:hidden; padding:5px 2px 10px; margin:5px 0 10px; scroll-snap-type:x proximity; -webkit-overflow-scrolling:touch; }
-    #newOrderCategories .sale-cat, #editMenuCategories .sale-cat { flex:0 0 auto; width:auto; min-width:105px; min-height:42px; max-width:180px; display:flex; flex-direction:row; justify-content:center; align-items:center; gap:6px; padding:8px 12px; border:1px solid #c7c4b8; border-radius:8px; background:#fff; color:#292929; font-size:13px; font-weight:800; white-space:nowrap; scroll-snap-align:start; }
-    #newOrderCategories .sale-cat.active, #editMenuCategories .sale-cat.active { background:#684719; border:1px solid #684719; color:#fff; }
-    .cashier-category-icon { font-size:17px; line-height:1; }
-    #newOrderProducts, #editMenuProducts { display:grid; grid-template-columns:repeat(auto-fill,minmax(205px,1fr)); gap:8px; align-content:start; }
-    #newOrderProducts .cashier-simple-product, #editMenuProducts .cashier-edit-simple-product { min-width:0; min-height:82px; padding:10px 11px; border:1px solid #d4d1c6; border-radius:8px; background:#fff; box-shadow:0 1px 2px #0000000a; }
-    #newOrderProducts .sale-product-name, #editMenuProducts .sale-product-name { min-height:0; color:#222; font-size:14px; font-weight:750; }
-    #newOrderProducts .sale-product-bottom, #editMenuProducts .sale-product-bottom { display:flex; flex-direction:row; align-items:center; justify-content:space-between; gap:8px; }
-    #newOrderProducts .sale-product-bottom>b, #editMenuProducts .sale-product-bottom>b { color:#684719 !important; font-size:13px; font-weight:800; }
-    #newOrderProducts .sale-qty, #editMenuProducts .sale-qty { display:flex; align-items:center; gap:5px; }
-    #newOrderProducts .sale-qty button, #editMenuProducts .sale-qty button { width:32px; height:32px; flex:0 0 32px; border-radius:7px; background:#eeeae0; border:1px solid #c8c3b5; color:#222; font-size:20px; }
-    #newOrderProducts .sale-qty button.plus, #editMenuProducts .sale-qty button.plus { background:#684719; border-color:#684719; color:#fff; }
-    #newOrderProducts .sale-qty .qty-manual, #editMenuProducts .sale-qty .qty-manual { width:36px; height:30px; background:#fff; color:#222; border:1px solid #c8c3b5; }
-    #newOrderModal .sale-cart { background:#fff; border:1px solid #d4d1c6; border-radius:8px; color:#222; }
-    #newOrderModal .sale-cart b, #newOrderModal .sale-cart-total, #newOrderModal .sale-cart-row, #newOrderModal .sale-cart span, #newOrderModal #newOrderServiceNote { color:#222 !important; }
-    #newOrderModal .sale-cart-total { border-top:1px solid #ddd; padding-top:9px; }
-    #newOrderModal #newOrderItems { max-height:125px; overflow:auto; }
-    #newOrderModal #newOrderItems .sale-cart-row { border-bottom:1px solid #eee; }
-    #newOrderModal #newOrderItems .sale-cart-row small { color:#666 !important; }
-    #newOrderModal .sale-cart .btn { background:#684719; color:#fff; border:0; border-radius:7px; }
-    #editMenuProducts .sale-empty, #newOrderProducts .sale-empty { color:#555; }
-    @media(max-width:600px) {
-      #newOrderModal .new-order-panel { width:98vw; max-height:94vh; padding:10px; }
-      #newOrderCategories .sale-cat, #editMenuCategories .sale-cat { min-width:92px; min-height:40px; font-size:12px; }
-      #newOrderProducts, #editMenuProducts { grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
-      #newOrderProducts .cashier-simple-product, #editMenuProducts .cashier-edit-simple-product { min-height:78px; padding:8px; }
-      #newOrderProducts .sale-product-name, #editMenuProducts .sale-product-name { font-size:12px; }
-      #newOrderProducts .sale-product-bottom, #editMenuProducts .sale-product-bottom { flex-wrap:wrap; }
-      #newOrderProducts .sale-qty button, #editMenuProducts .sale-qty button { width:29px; height:29px; flex-basis:29px; }
-      #newOrderModal .new-order-heading { top:-10px; }
-    }
-
 </style>
 
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -963,9 +926,12 @@
       if (!catsEl || !productsEl) return;
       const cats = DATA.cats || [], menu = (DATA.menu || []).filter(m => !m.hidden);
       if (newOrderCat >= cats.length) newOrderCat = 0;
-      catsEl.innerHTML = cats.map((name, i) =>
-        '<button type="button" class="sale-cat '+(i === newOrderCat ? 'active' : '')+'" onclick="newOrderCat='+i+';renderNewOrderMenu()"><span class="cashier-category-icon">☷</span><span>'+esc(name)+'</span></button>'
-      ).join('') || '<div class="sale-empty">Menyu bo‘limlari topilmadi</div>';
+      catsEl.innerHTML = cats.map((name, i) => {
+        const first = menu.find(m => Number(m.cat) === i && m.img);
+        return '<button type="button" class="sale-cat '+(i === newOrderCat ? 'active' : '')+'" onclick="newOrderCat='+i+';renderNewOrderMenu()">'+
+          (first ? '<img src="'+esc(first.img)+'" alt="">' : '<span style="font-size:30px">🍽️</span>')+
+          '<span>'+esc(name)+'</span></button>';
+      }).join('') || '<div class="sale-empty">Menyu bo‘limlari topilmadi</div>';
       const products = menu.filter(m => Number(m.cat) === newOrderCat);
       productsEl.innerHTML = products.length ? products.map(m => {
         const selected = newOrderItems.find(x => Number(x.menuId) === Number(m.id));
@@ -1115,18 +1081,15 @@
       renderEdit();
     }
 
-    const editSimpleProductStyle = document.createElement('style');
-    editSimpleProductStyle.textContent = '#editMenuProducts .cashier-edit-simple-product{display:block;min-height:0;padding:10px 12px;border-radius:10px}#editMenuProducts .cashier-edit-simple-product .sale-product-body{padding:0;gap:7px}#editMenuProducts .cashier-edit-simple-product .sale-product-name{font-size:14px;line-height:1.3}#editMenuProducts .cashier-edit-simple-product .sale-product-bottom{display:flex;align-items:center;justify-content:space-between;gap:8px}#editMenuProducts .cashier-edit-simple-product .sale-product-bottom>b{color:#fff!important;opacity:1!important;text-shadow:0 0 1px #fff}#editMenuProducts .cashier-edit-simple-product .sale-qty b{color:#fff!important}';
-    document.head.appendChild(editSimpleProductStyle);
-
     function renderEditMenu() {
       const catsEl = $('editMenuCategories'), productsEl = $('editMenuProducts');
       if (!catsEl || !productsEl) return;
       const cats = DATA.cats || [], menu = (DATA.menu || []).filter(m => !m.hidden);
       if (editMenuCat >= cats.length) editMenuCat = 0;
-      catsEl.innerHTML = cats.map((cat,i) =>
-        '<button type="button" class="sale-cat '+(i===editMenuCat?'active':'')+'" onclick="editMenuCat='+i+';renderEditMenu()"><span class="cashier-category-icon">☷</span><span>'+esc(cat.name||cat)+'</span></button>'
-      ).join('');
+      catsEl.innerHTML = cats.map((cat,i) => {
+        const first = menu.find(m => Number(m.cat) === i && m.img);
+        return '<button type="button" class="sale-cat '+(i===editMenuCat?'active':'')+'" onclick="editMenuCat='+i+';renderEditMenu()">'+(first&&first.img?'<img src="'+esc(first.img)+'" alt="">':'')+esc(cat.name||cat)+'</button>';
+      }).join('');
       const products = menu.filter(m => Number(m.cat) === editMenuCat);
       productsEl.innerHTML = products.map(m => {
         const selected = editState.additions.find(x => Number(x.menuId) === Number(m.id));
