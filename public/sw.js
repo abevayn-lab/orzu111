@@ -5,7 +5,8 @@ self.addEventListener('push',e=>{
   e.waitUntil(self.registration.showNotification(data.title||'ORZU · YANGI BUYURTMA',{
     body:data.body||'Yangi taom buyurtmasi keldi',icon:'/station/icon.svg',badge:'/station/icon.svg',
     tag:data.tag||('orzu-'+Date.now()),renotify:true,requireInteraction:true,
-    vibrate:[350,120,350,120,650,180,350],data:{url:data.url||'/'}
+    actions:data.callId?[{action:'open-call',title:'Tasdiqlash'}]:[],
+    vibrate:[350,120,350,120,650,180,350],data:{url:data.url||'/',callId:data.callId||''}
   }));
 });
 self.addEventListener('notificationclick',e=>{
