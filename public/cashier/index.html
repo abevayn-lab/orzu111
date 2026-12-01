@@ -860,7 +860,6 @@
       try {
         const d = await api('/api/cashier/waiter-presence', 'POST', { waiterId: id, online: next });
         await refresh();
-        alert(w.name + (next ? ' Onlayn bo‘ldi' : ' Oflayn bo‘ldi'));
       } catch (e) {
         alert('Xatolik: ' + e.message);
       }
@@ -1009,7 +1008,7 @@
         '<div style="font-size:13px;display:flex;justify-content:space-between;margin:4px 0"><span>Savdo:</span><b>' + money(amounts.subtotal) + '</b></div>' +
         (amounts.service ? '<div style="font-size:13px;display:flex;justify-content:space-between;margin:4px 0;color:#d8c29d"><span>Xizmat haqi 5%:</span><b>' + money(amounts.service) + '</b></div>' : '<div style="font-size:12px;color:#d8c29d">' + (o.serviceFeeRemoved ? 'Xizmat haqi kassir tomonidan olib tashlangan' : 'Saboy — xizmat haqi yo‘q') + '</div>') +
         '<div class="total"><span>JAMI:</span><span>' + money(amounts.total) + '</span></div><div class="actions">' +
-        (o.status === 'paid' ? '<button class="btn dark" onclick="reprint(' + Number(o.id) + ')">🖨 Chek chiqarish</button>' : '<button class="btn" onclick="markPaid(' + Number(o.id) + ')">✓ Oplatit / Hisobni yopish</button><button class="btn dark" onclick="reprint(' + Number(o.id) + ')">🖨 Chek oldindan olish</button><button class="btn dark" onclick="openEdit(' + Number(o.id) + ')">✏️ Mahsulot qo‘shish / ayirish</button>' + (isTakeawayOrder(o) ? '' : '<button class="btn dark" onclick="toggleServiceFee(' + Number(o.id) + ')">' + (o.serviceFeeRemoved ? '↩ 5% xizmat haqini qaytarish' : '✕ 5% xizmat haqini olib tashlash') + '</button>')) +
+        (o.status === 'paid' ? '<button class="btn dark" onclick="refundPaid(' + Number(o.id) + ')">↩ To‘lovni qaytarish / Stolni ochish</button><button class="btn dark" onclick="reprint(' + Number(o.id) + ')">🖨 Chek chiqarish</button>' : '<button class="btn" onclick="markPaid(' + Number(o.id) + ')">✓ Oplatit / Hisobni yopish</button><select id="waiter-transfer-' + Number(o.id) + '" class="btn dark" style="max-width:100%;color:#ffdc8c;background:#25190e">' + (DATA.waiters || []).map(w => '<option value="' + Number(w.id) + '"' + (Number(w.id) === Number(o.waiter) ? ' selected' : '') + '>' + esc(w.name) + (w.shift && w.shift.online ? ' · Onlayn' : ' · Oflayn') + '</option>').join('') + '</select><button class="btn dark" onclick="transferWaiter(' + Number(o.id) + ')">⇄ Ofitsiantni almashtirish</button><button class="btn dark" onclick="reprint(' + Number(o.id) + ')">🖨 Chek oldindan olish</button><button class="btn dark" onclick="openEdit(' + Number(o.id) + ')">✏️ Mahsulot qo‘shish / ayirish</button>' + (isTakeawayOrder(o) ? '' : '<button class="btn dark" onclick="toggleServiceFee(' + Number(o.id) + ')">' + (o.serviceFeeRemoved ? '↩ 5% xizmat haqini qaytarish' : '✕ 5% xizmat haqini olib tashlash') + '</button>')) +
         '</div>' + (o.status === 'paid' ? '<div style="font-size:11px;color:#54e56c;margin-top:8px">To‘landi: ' + new Date(o.paidAt || o.time).toLocaleTimeString('uz-UZ') + ' (' + esc(o.paymentMethod || 'Naqd') + ')</div>' : '') + '</div></article>';
     }
 
@@ -1229,7 +1228,6 @@
         DATA.orders = DATA.orders.map(x => Number(x.id) === Number(id) ? result.order : x);
         updateStats();
         render();
-        alert(remove ? '5% xizmat haqi olib tashlandi.' : '5% xizmat haqi qayta qo‘shildi.');
       } catch(e) {
         alert('Xizmat haqini o‘zgartirib bo‘lmadi: ' + e.message);
       } finally { busy = false; }
@@ -1250,12 +1248,39 @@
         DATA.orders = DATA.orders.map(x => Number(x.id) === id ? d.order : x);
         updateStats();
         render();
-        alert('To‘lov qabul qilindi, hisob yopildi. Chek avtomatik chiqarilmadi.');
       } catch (e) {
         alert(e.message);
       } finally {
         busy = false;
       }
+    }
+
+    async function refundPaid(id) {
+      if (busy) return;
+      const order = DATA.orders.find(x => Number(x.id) === Number(id));
+      if (!order || order.status !== 'paid') return;
+      if (!confirm('Stol ' + order.table + ' · #' + order.id + ' to‘lovini qaytarib, stolni qayta ochamizmi?')) return;
+      busy = true;
+      try {
+        const d = await api('/api/cashier/refund', 'POST', { orderId:id, cashierName:'Kassir' });
+        DATA.orders = DATA.orders.map(x => Number(x.id) === Number(id) ? d.order : x);
+        tab = 'pending'; $('pendingTab').classList.add('on'); $('paidTab').classList.remove('on');
+        updateStats(); render();
+      } catch (e) { alert(e.message); }
+      finally { busy = false; }
+    }
+
+    async function transferWaiter(id) {
+      if (busy) return;
+      const select = $('waiter-transfer-' + id);
+      if (!select || !select.value) return;
+      busy = true;
+      try {
+        const d = await api('/api/cashier/transfer-waiter', 'POST', { orderId:id, waiterId:Number(select.value) });
+        DATA.orders = DATA.orders.map(x => Number(x.id) === Number(id) ? d.order : x);
+        render();
+      } catch (e) { alert(e.message); }
+      finally { busy = false; }
     }
 
     async function reprint(id) {
@@ -1274,7 +1299,6 @@
       try {
         const d = await api('/api/cashier/close-day', 'POST', {});
         await refresh();
-        alert('Kun yopildi!\\nTo‘langan buyurtmalar: ' + d.summary.orders + ' ta\\nSavdo: ' + money(d.summary.subtotal) + '\\nXizmat haqi 5%: ' + money(d.summary.serviceFee) + '\\nYAKUNIY JAMI: ' + money(d.summary.total) + (d.reportQueued ? '\\nKunlik hisobot printerga yuborildi.' : ''));
       } catch (e) {
         alert('Kun yopilmadi: ' + e.message);
       } finally {
@@ -1287,7 +1311,6 @@
         const ip = $('printerIp').value.trim();
         const d = await api('/api/cashier/settings', 'POST', { printerIp: ip });
         DATA.settings = d.settings;
-        alert('Printer IP manzili saqlandi: ' + ip);
         toggleSettings();
       } catch (e) {
         alert(e.message);
