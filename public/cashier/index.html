@@ -494,7 +494,7 @@
         </div>
         <div class="stat-box">
           <span>To‘langan</span>
-          <b id="paidCount">0 ta</b>
+          <div style="display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap"><b id="paidCount">0 ta</b><b id="paidInlineTotal" style="display:none;font-size:16px;color:#7ff0a7;margin-top:5px">0 so‘m</b></div>
         </div>
       </div>
 
@@ -508,18 +508,13 @@
       <!-- Orders View -->
       <div class="tabs">
         <button id="pendingTab" class="tab on" onclick="setTab('pending')">⏳ To‘lov kutilayotganlar</button>
-        <button id="paidTab" class="tab" onclick="setTab('paid')">✓ To‘langanlar <span id="paidTabTotal" style="display:block;font-size:12px;margin-top:4px">0 so‘m</span></button>
+        <button id="paidTab" class="tab" onclick="setTab('paid')">✓ To‘langanlar</button>
       </div>
 
       <div style="display:flex;gap:10px;margin-bottom:14px">
         <input type="text" id="search" placeholder="Stol yoki ofitsiant bo‘yicha qidirish..." oninput="render()" style="margin:0">
         <button class="btn dark" onclick="refresh()">↻ Yangilash</button>
       </div>
-      <div id="paidTotalSummary" class="paid-total-summary" style="display:none;align-items:center;justify-content:space-between;gap:12px;margin:0 0 14px;padding:14px 16px;border:1px solid #2f8a5a;border-radius:14px;background:#10251a;color:#d8ffe5">
-        <span>TO‘LANGAN BUYURTMALAR JAMI</span>
-        <b id="paidTotalAmount" style="font-size:22px;color:#7ff0a7">0 so‘m</b>
-      </div>
-
       <div class="cashier-workspace">
         <section class="floor-panel">
           <div class="floor-heading"><span>ORZU · STOLLAR</span><span class="floor-legend"><span><i class="legend-dot"></i>Bo‘sh</span><span><i class="legend-dot busy"></i>Buyurtma bor</span></span></div>
@@ -702,8 +697,7 @@
       if ($('pendingCount')) $('pendingCount').textContent = pending + ' ta';
       if ($('paidCount')) $('paidCount').textContent = paidOrders.length + ' ta';
       if ($('paidSum')) $('paidSum').textContent = money(paidSum);
-      if ($('paidTabTotal')) $('paidTabTotal').textContent = money(paidSum);
-      if ($('paidTotalAmount')) $('paidTotalAmount').textContent = money(paidSum);
+      if ($('paidInlineTotal')) $('paidInlineTotal').textContent = money(paidSum);
     }
 
     function renderSale() {
@@ -883,12 +877,10 @@
       const q = ($('search')?.value || '').trim().toLowerCase();
       const paidOrders = (Array.isArray(DATA.orders) ? DATA.orders : []).filter(o => o.status === 'paid');
       const paidTotal = paidOrders.reduce((sum, order) => sum + orderAmounts(order).total, 0);
-      const paidSummary = $('paidTotalSummary');
-      if (paidSummary) {
-        paidSummary.style.display = tab === 'paid' ? 'flex' : 'none';
-        if ($('paidTotalAmount')) $('paidTotalAmount').textContent = money(paidTotal);
+      if ($('paidInlineTotal')) {
+        $('paidInlineTotal').textContent = money(paidTotal);
+        $('paidInlineTotal').style.display = tab === 'paid' ? 'inline-block' : 'none';
       }
-      if ($('paidTabTotal')) $('paidTabTotal').textContent = money(paidTotal);
       const list = DATA.orders.filter(o =>
         (tab === 'paid' ? o.status === 'paid' : o.status !== 'paid') &&
         (!q || [o.id, o.table, o.waiterName].join(' ').toLowerCase().includes(q))
