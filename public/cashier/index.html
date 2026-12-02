@@ -247,11 +247,7 @@
     input { background:#fff; color:#222; border:1px solid #aaa; border-radius:2px; }
     .btn { background:#62ae18; color:white; border:1px solid #51950f; border-radius:2px; }
     .btn.dark { background:#7c94d9; color:white; border-color:#6e85c9; }
-    .tabs{align-items:stretch}
-    .paid-total-box{display:none;flex:0 0 auto;min-width:205px;padding:7px 14px;background:#e6f3e2;border:1px solid #9ac18c;border-radius:4px;color:#24451c;align-items:center;justify-content:space-between;gap:12px}
-    .paid-total-box span{font-size:13px;font-weight:700;white-space:nowrap}
-    .paid-total-box b{font-size:18px;color:#1d6419;white-space:nowrap}
-    @media(max-width:700px){.tabs{flex-wrap:wrap}.paid-total-box{flex:1 1 100%;min-height:40px}}
+
     .cashier-workspace { display:grid; grid-template-columns:minmax(430px, 1.08fr) minmax(420px, .92fr); gap:12px; align-items:stretch; min-height:calc(100vh - 225px); }
     .floor-panel { background:#6595e9; border:1px solid #5784d2; padding:14px; min-height:440px; display:flex; flex-direction:column; }
     .floor-heading { display:flex; align-items:center; justify-content:space-between; color:#fff; font-weight:700; margin-bottom:12px; }
@@ -496,7 +492,11 @@
         </div>
         <div class="stat-box">
           <span>To‘langan</span>
-          <div style="display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap"><b id="paidCount">0 ta</b><b id="paidInlineTotal" style="display:none;font-size:16px;color:#7ff0a7;margin-top:5px">0 so‘m</b></div>
+          <b id="paidCount">0 ta</b>
+        </div>
+        <div class="stat-box" id="paidTotalBox" style="display:none">
+          <span>Jami summa</span>
+          <b id="paidInlineTotal">0 so‘m</b>
         </div>
       </div>
 
@@ -511,7 +511,6 @@
       <div class="tabs">
         <button id="pendingTab" class="tab on" onclick="setTab('pending')">⏳ To‘lov kutilayotganlar</button>
         <button id="paidTab" class="tab" onclick="setTab('paid')">✓ To‘langanlar</button>
-        <div id="paidTotalBox" class="paid-total-box"><span>Jami summa:</span><b id="paidInlineTotal">0 so‘m</b></div>
       </div>
 
       <div style="display:flex;gap:10px;margin-bottom:14px">
@@ -881,7 +880,7 @@
       const paidOrders = (Array.isArray(DATA.orders) ? DATA.orders : []).filter(o => o.status === 'paid');
       const paidTotal = paidOrders.reduce((sum, order) => sum + orderAmounts(order).total, 0);
       if ($('paidInlineTotal')) $('paidInlineTotal').textContent = money(paidTotal);
-      if ($('paidTotalBox')) $('paidTotalBox').style.display = tab === 'paid' ? 'flex' : 'none';
+      if ($('paidTotalBox')) $('paidTotalBox').style.display = tab === 'paid' ? 'block' : 'none';
       const list = DATA.orders.filter(o =>
         (tab === 'paid' ? o.status === 'paid' : o.status !== 'paid') &&
         (!q || [o.id, o.table, o.waiterName].join(' ').toLowerCase().includes(q))
