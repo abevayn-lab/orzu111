@@ -439,12 +439,16 @@ function orderTimeMs(order: { time?: unknown }): number {
 
 function stationForMenuItem(menu: MenuItem): StationTarget {
   const name = String(menu.name || '').trim().toLowerCase();
-  const category = String(CFG.cats[Number(menu.cat)] || '').trim();
-  // Somsa products remain routed to the somsa station even in a legacy "Boshqa" category.
+  const category = String(CFG.cats[Number(menu.cat)] || '').trim().toLowerCase();
+  // Somsa va salatlar kategoriyasi noto'g'ri sozlangan bo'lsa ham o'z bekatiga boradi.
   if (/(somsa|samsa)/i.test(name) || /(somsa|samsa)/i.test(category)) return 'somsachi';
-  const configured = CFG.categoryStations?.[category];
+  if (/salat/i.test(name) || /salat/i.test(category)) return 'salatchi';
+
+  // Oshpazga tegishli taomlarni nomi yoki kategoriyasidan aniqlash.
+  if (/(1\\s*-?\\s*chi\\s*taom|2\\s*-?\\s*chi\\s*taom|birinchi\\s*taom|ikkinchi\\s*taom|oshpaz|shashlik|kabob|desert)/i.test(name + ' ' + category)) return 'oshpaz';
+
+  const configured = CFG.categoryStations?.[CFG.cats[Number(menu.cat)]];
   if (configured && ['somsachi', 'salatchi', 'oshpaz', 'waiter'].includes(configured)) return configured;
-  if (name.includes('salat') || category.toLowerCase().includes('salat')) return 'salatchi';
   return 'waiter';
 }
 function stationForOrderItem(item: OrderItem): StationTarget {
@@ -803,19 +807,27 @@ app.post('/api/order', async (q, s) => {
   }
   // QR kodlardagi 11-14 raqamlar kassadagi K-11...K-14 kabinalariga tegishli.
   const table = ({ '11': 'K-11', '12': 'K-12', '13': 'K-13', '14': 'K-14' } as Record<string, string>)[scannedTable] || scannedTable;
-  for (const i of q.body.items) {
-    const m = CFG.menu.find(m => Number(m.id) === Number(i?.id) && !m.hidden);
-    const qty = Number(i?.qty);
-    if (!m || !Number.isInteger(qty) || qty < 1 || qty > 99) {
+  const selectedById = new Map<number, number>();
+  for (const row of q.body.items) {
+    const id = Number(row?.id);
+    const qty = Number(row?.qty);
+    const menuItem = CFG.menu.find(entry => Number(entry.id) === id && !entry.hidden);
+    if (!Number.isInteger(id) || !menuItem || !Number.isInteger(qty) || qty < 1 || qty > 99) {
       return s.status(400).json({ error: 'Menyu mahsuloti yoki miqdori noto‘g‘ri' });
     }
-    // Keep every selected menu line separate. A later QR submission must
-    // not increase an earlier somsa line from 1x to 2x or 3x.
+    // Bir xil mahsulot takror yuborilsa ham tasodifiy qo'shimcha qator ochilmasin.
+    const combinedQty = (selectedById.get(id) || 0) + qty;
+    if (combinedQty > 99) return s.status(400).json({ error: 'Bir mahsulot miqdori 99 tadan oshmasin' });
+    selectedById.set(id, combinedQty);
+  }
+  // Buyurtma faqat mijoz yuborgan tanlangan ID-lardan tuziladi.
+  for (const [id, qty] of selectedById) {
+    const menuItem = CFG.menu.find(entry => Number(entry.id) === id && !entry.hidden)!;
     items.push({
-      name: m.name,
-      price: m.price,
-      img: m.img || '',
-      station: stationForMenuItem(m),
+      name: menuItem.name,
+      price: Number(menuItem.price),
+      img: menuItem.img || '',
+      station: stationForMenuItem(menuItem),
       stationAddedAt: Date.now(),
       stationBatchId,
       qty
