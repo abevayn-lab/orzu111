@@ -426,9 +426,11 @@
       if (QR_INVALID) return alert('Bu QR kod yaroqsiz. Iltimos, admin bergan yangi stol QR kodini skanerlang.');
       const t = TABLE_LOCKED ? T : document.getElementById('tn').value.trim();
       if (!t) return alert('Iltimos, stol raqamini kiriting!');
-      const items = Object.entries(cart)
-        .filter(([_, qty]) => qty > 0)
-        .map(([id, qty]) => ({ id: +id, qty }));
+      // Faqat menyudan haqiqatan tanlangan va miqdori musbat mahsulotlarni yubor.
+      // Savatdagi eski/noto'g'ri kalitlar yoki nol miqdorli qatorlar buyurtmaga kirmaydi.
+      const items = M
+        .filter(menuItem => Number.isInteger(Number(menuItem.id)) && Number(cart[menuItem.id] || 0) > 0)
+        .map(menuItem => ({ id: Number(menuItem.id), qty: Number(cart[menuItem.id]) }));
 
       if (!items.length) return alert("Savat bo'sh");
 
