@@ -309,7 +309,14 @@
         if (!res.ok) throw new Error('Menyu yuklanmadi');
         const data = await res.json();
         C = data.cats || [];
-        M = data.menu || [];
+        // Bir xil ID bilan kelgan menyu qatorlari QR savatida ikki marta ko'rinmasin.
+        const seenMenuIds = new Set();
+        M = (Array.isArray(data.menu) ? data.menu : []).filter(item => {
+          const id = String(item?.id ?? '').trim();
+          if (!id || seenMenuIds.has(id)) return false;
+          seenMenuIds.add(id);
+          return true;
+        });
         tabs();
         show();
       } catch (e) {
@@ -422,7 +429,9 @@
       md.classList.add('on');
     }
 
+    let orderSending = false;
     async function send() {
+      if (orderSending) return;
       if (QR_INVALID) return alert('Bu QR kod yaroqsiz. Iltimos, admin bergan yangi stol QR kodini skanerlang.');
       const t = TABLE_LOCKED ? T : document.getElementById('tn').value.trim();
       if (!t) return alert('Iltimos, stol raqamini kiriting!');
@@ -435,6 +444,12 @@
       if (!items.length) return alert("Savat bo'sh");
 
       try {
+        orderSending = true;
+        const sendButton = sh.querySelector('button.btn');
+        if (sendButton) {
+          sendButton.disabled = true;
+          sendButton.textContent = 'YUBORILMOQDA...';
+        }
         const res = await fetch('/api/order', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -456,6 +471,13 @@
         bar.classList.remove('on');
       } catch (err) {
         alert('Buyurtma yuborishda xato: ' + err.message);
+      } finally {
+        orderSending = false;
+        const sendButton = sh.querySelector('button.btn');
+        if (sendButton) {
+          sendButton.disabled = false;
+          sendButton.textContent = IS_TAKEAWAY_QR ? 'Kassaga yuborish' : 'Ofitsiantga yuborish';
+        }
       }
     }
 
