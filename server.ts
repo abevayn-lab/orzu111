@@ -445,16 +445,18 @@ function stationForMenuItem(menu: MenuItem): StationTarget {
   if (/salat/i.test(name) || /salat/i.test(category)) return 'salatchi';
 
   // Oshpazga tegishli taomlarni nomi yoki kategoriyasidan aniqlash.
-  if (/(1.*chi.*taom|2.*chi.*taom|birinchi\\s*taom|ikkinchi\\s*taom|oshpaz|shashlik|kabob|desert)/i.test(name + ' ' + category)) return 'oshpaz';
+  if (/(1.*chi.*taom|2.*chi.*taom|birinchi\s*taom|ikkinchi\\s*taom|oshpaz|shashlik|kabob|desert)/i.test(name + ' ' + category)) return 'oshpaz';
 
   const configured = CFG.categoryStations?.[CFG.cats[Number(menu.cat)]];
   if (configured && ['somsachi', 'salatchi', 'oshpaz', 'waiter'].includes(configured)) return configured;
   return 'waiter';
 }
 function stationForOrderItem(item: OrderItem): StationTarget {
+  // Buyurtma tushgan paytda saqlangan bekatni birinchi o‘rinda ishlatamiz:
+  // menyu keyin o‘zgarsa ham eski buyurtma boshqa oshxonaga ko‘chib ketmaydi.
+  if (item.station && ['somsachi', 'salatchi', 'oshpaz', 'waiter'].includes(item.station)) return item.station;
   const menu = CFG.menu.find(m => String(m.name || '').trim().toLowerCase() === String(item.name || '').trim().toLowerCase());
   if (menu) return stationForMenuItem(menu);
-  if (item.station && ['somsachi', 'salatchi', 'oshpaz', 'waiter'].includes(item.station)) return item.station;
   const name = String(item.name || '').toLowerCase();
   if (/(somsa|samsa)/i.test(name)) return 'somsachi';
   if (name.includes('salat')) return 'salatchi';
