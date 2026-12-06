@@ -312,9 +312,10 @@
         // Bir xil ID bilan kelgan menyu qatorlari QR savatida ikki marta ko'rinmasin.
         const seenMenuIds = new Set();
         M = (Array.isArray(data.menu) ? data.menu : []).filter(item => {
-          const id = String(item?.id ?? '').trim();
-          if (!id || seenMenuIds.has(id)) return false;
+          const id = Number(item?.id);
+          if (!Number.isSafeInteger(id) || id <= 0 || seenMenuIds.has(id)) return false;
           seenMenuIds.add(id);
+          item.id = id;
           return true;
         });
         tabs();
@@ -375,12 +376,41 @@
     }
 
     function ch(id, d) {
-      cart[id] = Math.max(0, (cart[id] || 0) + d);
-      const e = document.getElementById('q' + id);
-      if (e) e.textContent = cart[id];
+      const key = Number(id);
+      if (!Number.isSafeInteger(key)) return;
+      cart[key] = Math.max(0, Number(cart[key] || 0) + Number(d || 0));
+      const e = document.getElementById('q' + key);
+      if (e) e.textContent = cart[key];
       const s = sum();
       tot.textContent = f(s);
       bar.classList.toggle('on', s > 0);
+      if (md.classList.contains('on')) renderReviewItems();
+    }
+
+    function renderReviewItems() {
+      const list = document.getElementById('review-items');
+      const total = document.getElementById('review-total');
+      if (!list || !total) return;
+      const selected = M.filter(item => Number(cart[item.id] || 0) > 0);
+      list.innerHTML = selected.length ? selected.map(item => {
+        const qty = Number(cart[item.id] || 0);
+        return `
+          <div class="row" style="padding:10px 0;border-bottom:1px solid #3a2f12;gap:10px">
+            <div style="flex:1;min-width:0">
+              <div style="font-weight:700;color:#fff2d3">${esc(item.name)}</div>
+              <small>${f(item.price)} × ${qty}</small>
+            </div>
+            <div class="q" style="display:flex;align-items:center;gap:7px;flex-shrink:0">
+              <button type="button" aria-label="Kamaytirish" onclick="ch(${item.id},-1)">−</button>
+              <b style="min-width:18px;text-align:center">${qty}</b>
+              <button type="button" aria-label="Ko‘paytirish" onclick="ch(${item.id},1)">+</button>
+            </div>
+            <b style="white-space:nowrap">${f(Number(item.price) * qty)}</b>
+          </div>`;
+      }).join('') : '<p style="text-align:center;color:#b9a875;padding:12px">Savat bo‘sh</p>';
+      total.textContent = f(sum());
+      const submit = document.getElementById('submitOrderBtn');
+      if (submit) submit.disabled = selected.length === 0 || orderSending;
     }
 
     function pickTable(num) {
@@ -409,24 +439,18 @@
           <h2 class="gold">Buyurtmangiz</h2>
           <button style="background:none;border:0;color:#e9d5a7;font-size:22px;cursor:pointer" onclick="closeModal()">✕</button>
         </div>
-        <div class="sp">
-          ${L.map(m => `
-            <div class="row" style="padding:9px 0;border-bottom:1px solid #3a2f12">
-              <span>${esc(m.name)} × ${cart[m.id]}</span>
-              <b>${f(m.price * cart[m.id])}</b>
-            </div>
-          `).join('')}
-        </div>
+        <div class="sp" id="review-items"></div>
         <div class="row sp" style="margin-top:14px">
           <b>Jami summa:</b>
-          <b class="gold" style="font-size:19px">${f(sum())}</b>
+          <b class="gold" id="review-total" style="font-size:19px">${f(sum())}</b>
         </div>
         <label style="display:block;margin-top:14px;color:#e9d5a7;font-size:13px">${IS_TAKEAWAY_QR ? 'Buyurtma turi:' : (TABLE_LOCKED ? 'QR-kod orqali belgilangan stol:' : 'Stol raqamini tanlang yoki kiriting:')}</label>
         ${TABLE_LOCKED ? '' : `<div class="table-pills">${pills}</div>`}
         <input id="tn" type="text" placeholder="${IS_TAKEAWAY_QR ? 'Buyurtma turi' : 'Stol raqami (masalan: 1, 5, VIP-2)'}" value="${IS_TAKEAWAY_QR ? 'С собой' : T}" ${TABLE_LOCKED ? 'readonly aria-readonly="true"' : 'onchange="T=this.value.trim()"'}>
-        <button class="btn" style="width:100%;margin-top:10px" onclick="send()">${IS_TAKEAWAY_QR ? 'Kassaga yuborish' : 'Ofitsiantga yuborish'}</button>
+        <button id="submitOrderBtn" class="btn" style="width:100%;margin-top:10px" onclick="send()">${IS_TAKEAWAY_QR ? 'Buyurtmani tasdiqlash' : 'Buyurtmani tasdiqlash'}</button>
       `;
       md.classList.add('on');
+      renderReviewItems();
     }
 
     let orderSending = false;
