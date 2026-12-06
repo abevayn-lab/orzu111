@@ -815,10 +815,12 @@ app.post('/api/order', async (q, s) => {
     if (!Number.isInteger(id) || !menuItem || !Number.isInteger(qty) || qty < 1 || qty > 99) {
       return s.status(400).json({ error: 'Menyu mahsuloti yoki miqdori noto‘g‘ri' });
     }
-    // Bir xil mahsulot takror yuborilsa ham tasodifiy qo'shimcha qator ochilmasin.
-    const combinedQty = (selectedById.get(id) || 0) + qty;
-    if (combinedQty > 99) return s.status(400).json({ error: 'Bir mahsulot miqdori 99 tadan oshmasin' });
-    selectedById.set(id, combinedQty);
+    // Bir xil ID takror yuborilsa miqdorni qo'shib yubormaymiz.
+    // Bu holat QR menyudagi dublikat mahsulot yoki takror so'rovni bildiradi.
+    if (selectedById.has(id)) {
+      return s.status(400).json({ error: 'Bir xil mahsulot takror yuborildi. Savatni tekshirib qayta urinib ko‘ring.' });
+    }
+    selectedById.set(id, qty);
   }
   // Buyurtma faqat mijoz yuborgan tanlangan ID-lardan tuziladi.
   for (const [id, qty] of selectedById) {
