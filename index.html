@@ -443,12 +443,13 @@
 
       if (!items.length) return alert("Savat bo'sh");
 
+      let sendingButton = null;
       try {
         orderSending = true;
-        const sendButton = sh.querySelector('button.btn');
-        if (sendButton) {
-          sendButton.disabled = true;
-          sendButton.textContent = 'YUBORILMOQDA...';
+        sendingButton = sh.querySelector('button.btn');
+        if (sendingButton) {
+          sendingButton.disabled = true;
+          sendingButton.textContent = 'YUBORILMOQDA...';
         }
         const res = await fetch('/api/order', {
           method: 'POST',
@@ -473,10 +474,9 @@
         alert('Buyurtma yuborishda xato: ' + err.message);
       } finally {
         orderSending = false;
-        const sendButton = sh.querySelector('button.btn');
-        if (sendButton) {
-          sendButton.disabled = false;
-          sendButton.textContent = IS_TAKEAWAY_QR ? 'Kassaga yuborish' : 'Ofitsiantga yuborish';
+        if (sendingButton && sendingButton.isConnected) {
+          sendingButton.disabled = false;
+          sendingButton.textContent = IS_TAKEAWAY_QR ? 'Kassaga yuborish' : 'Ofitsiantga yuborish';
         }
       }
     }
