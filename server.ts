@@ -1978,16 +1978,19 @@ app.post('/api/admin/menu', adm, async (q, s) => {
   s.json({ ok: 1 });
 });
 
-// ADMIN RESET STATS AND CLEAR ALL ORDERS
+// ADMIN RESET STATS: permanently clear old orders from local storage and Supabase.
 app.post('/api/admin/reset-stats', adm, async (_q, s) => {
-  // Preserve the complete order history; only move the reporting start point.
-  const previous = O.statsResetAt;
+  const previousList = O.list;
+  const previousResetAt = O.statsResetAt;
+  O.list = [];
   O.statsResetAt = Date.now();
   if (!await save('orders')) {
-    O.statsResetAt = previous;
-    return s.status(500).json({ error: 'Statistika yangilanmadi: baza saqlamadi.' });
+    O.list = previousList;
+    O.statsResetAt = previousResetAt;
+    saveLocally();
+    return s.status(500).json({ error: 'Eski buyurtmalar o‘chirilmadi: baza saqlamadi. Qayta urinib ko‘ring.' });
   }
-  s.json({ ok: true, statsResetAt: O.statsResetAt, ordersCleared: false });
+  s.json({ ok: true, statsResetAt: O.statsResetAt, ordersCleared: true });
 });
 
 // ADMIN DELETE MENU
