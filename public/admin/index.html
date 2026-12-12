@@ -224,6 +224,8 @@
     let statsCatFilter = 'all';
     // Admin ma'lumotlari katta bo'lishi mumkin: bir vaqtda faqat bitta yuklashga ruxsat beramiz.
     let adminLoading = false;
+    let historyLoaded = false;
+    let historyLoading = false;
 
     const f = n => Number(n || 0).toLocaleString('uz-UZ') + " so'm";
     const isTakeawayOrder = o => /с\s*собой|собой|saboy|soboy|take.?away/.test(String(o?.table || '').trim().toLowerCase().replace(/ё/g,'е'));
@@ -328,7 +330,27 @@
       }
     }
 
+    async function loadHistory() {
+      if (!P || historyLoaded || historyLoading) return;
+      historyLoading = true;
+      try {
+        const data = await api('/api/admin/history');
+        D.history = Array.isArray(data.history) ? data.history : [];
+        historyLoaded = true;
+      } catch (e) {
+        console.error('Admin history load:', e);
+      } finally {
+        historyLoading = false;
+        render();
+      }
+    }
+
     function render() {
+      if ((tab === 4 || tab === 7) && !historyLoaded) {
+        app.innerHTML = '<div class="stat" style="text-align:center;padding:30px;color:#d8c29d">Tarix yuklanmoqda...</div>';
+        if (!historyLoading) loadHistory();
+        return;
+      }
       const nav = [
         ['⌂', 'Bosh sahifa', 0],
         ['▣', 'Buyurtmalar', 1],
@@ -365,10 +387,7 @@
     `;
 
     function home() {
-      const all = D.history || D.orders || [];
-      const since = Number(D.statsResetAt || 0);
-      const paid = all.filter(o => Number(o.time || 0) >= since && o.status === 'paid');
-      const sum = paid.reduce((n, o) => n + orderGrandTotal(o), 0);
+      const summary = D.summary || { paid: 0, total: 0 };
       const fresh = (D.orders || []).filter(o => o.status === 'new').length;
 
       return `
@@ -383,11 +402,11 @@
         <div class="home-stats">
           <div class="home-stat">
             <span>To‘langan</span>
-            <b>${paid.length} ta</b>
+            <b>${Number(summary.paid || 0)} ta</b>
           </div>
           <div class="home-stat">
             <span>Jami savdo</span>
-            <b style="font-size:16px">${f(sum)}</b>
+            <b style="font-size:16px">${f(summary.total || 0)}</b>
           </div>
           <div class="home-stat">
             <span>Yangi buyurtma</span>
