@@ -222,6 +222,8 @@
     let edit = null;
     let knownOrderIds = null;
     let statsCatFilter = 'all';
+    // Admin ma'lumotlari katta bo'lishi mumkin: bir vaqtda faqat bitta yuklashga ruxsat beramiz.
+    let adminLoading = false;
 
     const f = n => Number(n || 0).toLocaleString('uz-UZ') + " so'm";
     const isTakeawayOrder = o => /с\s*собой|собой|saboy|soboy|take.?away/.test(String(o?.table || '').trim().toLowerCase().replace(/ё/g,'е'));
@@ -289,20 +291,40 @@
 
     function doLogin() {
       const pwInput = document.getElementById('pw');
-      if (!pwInput) return;
+      if (!pwInput || adminLoading) return;
       P = pwInput.value.trim();
+      if (!P) return;
+      const button = document.querySelector('#app .btn');
+      if (button) {
+        button.disabled = true;
+        button.textContent = 'Kirilmoqda...';
+        button.style.opacity = '.65';
+      }
       load();
     }
 
     async function load(bg) {
       if (!P) return login();
+      if (adminLoading) return;
+      adminLoading = true;
       try {
-        D = await api('/api/admin/data');
+        const data = await api('/api/admin/data');
+        D = data;
         bottomNav.style.display = 'flex';
         if (bg && (tab === 2 || tab === 5 || tab === 6 || /^(INPUT|SELECT|TEXTAREA)$/.test((document.activeElement || {}).tagName || ''))) return;
         render();
       } catch (e) {
-        // Handled in api()
+        // 401 holatida api() login oynasini qayta chiqaradi.
+        if (P && !bg) {
+          const button = document.querySelector('#app .btn');
+          if (button) {
+            button.disabled = false;
+            button.textContent = 'Qayta urinish';
+            button.style.opacity = '1';
+          }
+        }
+      } finally {
+        adminLoading = false;
       }
     }
 
@@ -912,9 +934,11 @@
     }
 
     load();
+    // To'liq buyurtmalar tarixini har 5 soniyada qayta yuklash og'irlik qiladi.
+    // 15 soniyada bir yangilanadi; sahifa fonda bo'lsa so'rov yuborilmaydi.
     setInterval(() => {
-      if (P) load(true).catch(() => {});
-    }, 5000);
+      if (P && !document.hidden && !adminLoading) load(true).catch(() => {});
+    }, 15000);
   </script>
 </body>
 </html>
