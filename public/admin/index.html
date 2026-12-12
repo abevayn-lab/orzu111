@@ -226,6 +226,7 @@
     let adminLoading = false;
     let historyLoaded = false;
     let historyLoading = false;
+    let historyLoadFailed = false;
 
     const f = n => Number(n || 0).toLocaleString('uz-UZ') + " so'm";
     const isTakeawayOrder = o => /с\s*собой|собой|saboy|soboy|take.?away/.test(String(o?.table || '').trim().toLowerCase().replace(/ё/g,'е'));
@@ -338,6 +339,7 @@
         D.history = Array.isArray(data.history) ? data.history : [];
         historyLoaded = true;
       } catch (e) {
+        historyLoadFailed = true;
         console.error('Admin history load:', e);
       } finally {
         historyLoading = false;
@@ -346,6 +348,10 @@
     }
 
     function render() {
+      if ((tab === 4 || tab === 7) && historyLoadFailed) {
+        app.innerHTML = '<div class="stat" style="text-align:center;padding:30px;color:#d8c29d">Tarixni yuklab bo‘lmadi. <button class="btn" onclick="historyLoadFailed=false;loadHistory()">Qayta urinish</button></div>';
+        return;
+      }
       if ((tab === 4 || tab === 7) && !historyLoaded) {
         app.innerHTML = '<div class="stat" style="text-align:center;padding:30px;color:#d8c29d">Tarix yuklanmoqda...</div>';
         if (!historyLoading) loadHistory();
