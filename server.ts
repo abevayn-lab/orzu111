@@ -1618,11 +1618,13 @@ app.post('/api/cashier/close-day', cashier, async (_q, s) => {
 // ADMIN DATA
 app.get('/api/admin/data', adm, (_q, s) => {
   const closedAt = Number(O.dayClosures.admin || 0);
-  const statsSince = Number(O.statsResetAt || 0);
+  // Admindagi jami tushum va kassadagi To‘langan summa bir xil davrda hisoblanadi.
+  // Statistikani noldan boshlash eski buyurtmalarni o‘chiradi; kassir smena yopishi esa davrni yangilaydi.
+  const statsSince = Math.max(Number(O.statsResetAt || 0), Number(O.dayClosures.cashier || 0));
   const paidForSummary = O.list.filter(o => o.status === 'paid' && Number(o.time || 0) >= statsSince);
   const summary = {
     paid: paidForSummary.length,
-    total: paidForSummary.reduce((sum, order) => sum + orderSubtotal(order) + orderServiceFee(order), 0)
+    total: paidForSummary.reduce((sum, order) => sum + orderGrandTotal(order), 0)
   };
   s.json({
     cats: CFG.cats,
