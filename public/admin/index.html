@@ -853,7 +853,8 @@
         if (!byWaiter[waiter]) byWaiter[waiter] = { count: 0, sum: 0 };
         byWaiter[waiter].count += 1;
         byWaiter[waiter].sum += orderGrandTotal(o);
-        const dateObj = new Date(Number(o.paidAt || o.time || 0));
+        // Kunlik savdo sanasi kassadagi buyurtmalar ro‘yxati kabi buyurtma yaratilgan vaqtga bog‘lanadi.
+        const dateObj = new Date(Number(o.time || o.paidAt || 0));
         if (!Number.isNaN(dateObj.getTime())) {
           const date = dateObj.getFullYear() + '-' + String(dateObj.getMonth() + 1).padStart(2, '0') + '-' + String(dateObj.getDate()).padStart(2, '0');
           if (!byDay[date]) byDay[date] = { count: 0, sum: 0 };
