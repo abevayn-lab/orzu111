@@ -895,7 +895,8 @@
       map.innerHTML = tables.map(table => {
         const orders = tableOrders(table);
         const latest = orders[0];
-        const amount = latest ? money(latest.total) : 'Bo‘sh';
+        const tableTotal = orders.reduce((sum, order) => sum + orderAmounts(order).total, 0);
+        const amount = orders.length ? money(tableTotal) : 'Bo‘sh';
         const special = ['Banket','Soboy'].includes(table) ? ' special' : '';
         return '<button type="button" class="floor-table'+(latest?' busy':'')+(selectedTable===table?' selected':'')+special+'" onclick="selectTable(\''+esc(table).replace(/\\/g,'\\\\').replace(/'/g,"\\'")+'\')">' +
           '<span class="table-icon'+(special?' large':'')+'"><b class="table-number">'+esc(table)+'</b></span><span class="table-name">Stol '+esc(table)+'</span><span class="table-meta">'+esc(amount)+'</span></button>';
