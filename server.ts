@@ -1236,11 +1236,11 @@ app.post('/api/cashier/print', cashier, async (q: Request, s: Response) => {
     order: printOrder
   };
   O.printJobs.push(job);
-  const persisted = await save('orders');
-  if (!persisted) {
+  // Print jobs are short-lived and consumed by the local printer bridge.
+  // Persist them locally instead of rewriting the entire orders row in Supabase.
+  if (!saveLocally()) {
     O.printJobs = O.printJobs.filter(existing => existing.id !== job.id);
-    saveLocally();
-    return s.status(500).json({ error: 'Chek navbatga saqlanmadi. Qayta urinib ko‘ring.' });
+    return s.status(500).json({ error: 'Chek printer navbatiga saqlanmadi. Server xotirasiga yozishda xato.' });
   }
   s.json({ ok: true, message: 'Chek printer navbatiga qo‘yildi', jobId: job.id });
 });
@@ -1253,7 +1253,7 @@ app.get('/api/printer/jobs', async (q, s) => {
   const fresh = previousJobs.filter(j => Number(String(j.id).split('-')[0]) >= cutoff);
   if (fresh.length !== previousJobs.length) {
     O.printJobs = fresh;
-    if (!await save('orders')) {
+    if (!saveLocally()) {
       O.printJobs = previousJobs;
       return s.status(500).json({ error: 'Printer navbati yangilanmadi.' });
     }
@@ -1267,7 +1267,7 @@ app.post('/api/printer/jobs/ack', async (q, s) => {
   const previousJobs = O.printJobs || [];
   const before = previousJobs.length;
   O.printJobs = previousJobs.filter(j => String(j.id) !== String(q.body.id));
-  if (O.printJobs.length !== before && !await save('orders')) {
+  if (O.printJobs.length !== before && !saveLocally()) {
     O.printJobs = previousJobs;
     return s.status(500).json({ error: 'Chek navbati yangilanmadi.' });
   }
